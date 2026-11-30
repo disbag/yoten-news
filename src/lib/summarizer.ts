@@ -13,6 +13,8 @@ import { sleep } from "./http.js";
 import { checkedSummary, looksNonRussian, summaryQualityIssues, MAX_SUMMARY_ATTEMPTS, type SummaryBudget } from "./summaryQuality.js";
 import { checkTranslatedTitle, TITLE_TRANSLATION_RULES, stripExclusiveSuffix, validateTranslatedTitles, parseTranslatedTitles, TITLE_TRANSLATION_PROMPT, type ArticleTitle } from "./titleTranslation.js";
 
+export type SummaryModel = { provider: "gemini" | "groq"; model: string; modelVersion?: string };
+type ReportModel = (model: SummaryModel) => void;
 export type SummaryResult = { summary: string; category: Category[] | null; titleRu?: string | null };
 
 // Ниже этой длины исходного текста — только короткое саммари без ката "Читать":
@@ -47,7 +49,9 @@ export async function summarize(
   systemPrompt: string = SUMMARY_PROMPT,
   budget: SummaryBudget = { attempts: 0, reasons: [] },
   translateTitle = false,
-): Promise<SummaryResult> {
+): Promise<SummaryResult & { model: SummaryModel | null }> {
+  let model: SummaryModel | null = null;
+  const reportModel: ReportModel = value => { model = value; };
   const articlePrompt = systemPrompt === SUMMARY_PROMPT || systemPrompt === LEAD_AND_MORE_PROMPT;
   const combinedPrompt = translateTitle
     ? `${systemPrompt}
@@ -68,12 +72,12 @@ ${TITLE_TRANSLATION_RULES}`
     const lastTry = attempt === MAX_SUMMARY_ATTEMPTS;
     return (
       lastTry && hasGroqKey()
-        ? await summarizeWithGroq(title, text, prompt)
-        : await generate(title, text, prompt));
+        ? await summarizeWithGroq(title, text, prompt, (model, modelVersion) => reportModel({ provider: "groq", model, modelVersion }))
+        : await generate(title, text, prompt, reportModel));
   }, raw => articlePrompt
     ? summaryQualityIssues(parse(raw).summary, systemPrompt === LEAD_AND_MORE_PROMPT)
     : looksNonRussian(raw) ? ["language"] : [], budget);
-  return parse(raw);
+  return { ...parse(raw), model };
 }
 
 // Изредка модель (реально — gemini-3.5-flash-lite) пишет пересказ на соседнем
@@ -123,11 +127,12 @@ function describeGeminiDown(err: GeminiQuotaExhaustedError): string {
     : "лимиты исчерпаны на всех ключах и моделях";
 }
 
-async function generate(title: string, rawSummary: string, systemPrompt: string): Promise<string> {
+async function generate(title: string, rawSummary: string, systemPrompt: string, reportModel?: ReportModel): Promise<string> {
+  const reportGemini = (model: string, modelVersion?: string) => reportModel?.({ provider: "gemini", model, modelVersion });
   if (Date.now() >= geminiPausedUntil) {
     let down: GeminiQuotaExhaustedError;
     try {
-      return await summarizeWithGemini(title, rawSummary, systemPrompt);
+      return await summarizeWithGemini(title, rawSummary, systemPrompt, reportGemini);
     } catch (err) {
       if (!(err instanceof GeminiQuotaExhaustedError)) throw err;
       down = err;
@@ -136,7 +141,7 @@ async function generate(title: string, rawSummary: string, systemPrompt: string)
       console.log(`  Gemini: ${describeGeminiDown(down)} — жду ${GEMINI_RETRY_DELAY_MS / 1000} с и пробую ещё раз`);
       await sleep(GEMINI_RETRY_DELAY_MS);
       try {
-        return await summarizeWithGemini(title, rawSummary, systemPrompt);
+        return await summarizeWithGemini(title, rawSummary, systemPrompt, reportGemini);
       } catch (err) {
         if (!(err instanceof GeminiQuotaExhaustedError)) throw err;
         down = err;
@@ -148,7 +153,7 @@ async function generate(title: string, rawSummary: string, systemPrompt: string)
     console.log(`  Gemini: ${geminiDownReason} — переключаюсь на Groq на ${GEMINI_PAUSE_MS / 60_000} мин`);
   }
   try {
-    return await summarizeWithGroq(title, rawSummary, systemPrompt);
+    return await summarizeWithGroq(title, rawSummary, systemPrompt, (model, modelVersion) => reportModel?.({ provider: "groq", model, modelVersion }));
   } catch (err) {
     if (err instanceof GroqLimitError) {
       throw new GeminiQuotaExhaustedError(
@@ -159,7 +164,7 @@ async function generate(title: string, rawSummary: string, systemPrompt: string)
   }
 }
 
-export type ArticleSummary = { summary: string; more: string | null; category: Category[] | null; titleRu: string | null };
+export type ArticleSummary = { summary: string; more: string | null; category: Category[] | null; titleRu: string | null; model: SummaryModel | null };
 
 export async function translateArticleTitles(titles: readonly ArticleTitle[]): Promise<ArticleTitle[]> {
   const input = JSON.stringify(titles.map(({ id, title }) => ({ id, title: stripExclusiveSuffix(title) })));
@@ -206,10 +211,10 @@ export async function summarizeArticle(
     const withMore = input.length >= MIN_DETAIL_CONTEXT_LENGTH;
     const result = await summarize(title, input, withMore ? LEAD_AND_MORE_PROMPT : SUMMARY_PROMPT, budget, translateTitle);
     if (isNoContentSignal(result.summary)) continue;
-    if (!withMore) return { summary: result.summary, more: null, category: result.category, titleRu: result.titleRu ?? null };
+    if (!withMore) return { summary: result.summary, more: null, category: result.category, titleRu: result.titleRu ?? null, model: result.model };
     const { lead, more } = splitLeadAndMore(result.summary);
-    return { summary: lead, more, category: result.category, titleRu: result.titleRu ?? null };
+    return { summary: lead, more, category: result.category, titleRu: result.titleRu ?? null, model: result.model };
   }
 
-  return { summary: title, more: null, category: null, titleRu: null };
+  return { summary: title, more: null, category: null, titleRu: null, model: null };
 }

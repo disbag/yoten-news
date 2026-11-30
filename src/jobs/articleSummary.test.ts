@@ -82,8 +82,11 @@ test("запрос новой карточки получает заголово
   const { default: fs } = await import("node:fs");
   t.mock.method(fs, "writeFileSync", () => {});
   const previousKey = process.env.GEMINI_API_KEYS;
+  const previousModels = process.env.GEMINI_MODELS;
   process.env.GEMINI_API_KEYS = "fake-key-for-test";
+  process.env.GEMINI_MODELS = "gemini-test-lite";
   const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json({
+    modelVersion: "gemini-test-lite-001",
     candidates: [{ finishReason: "STOP", content: { parts: [{
       text: "ЗАГОЛОВОК: Компания обновила приложение\nТЕМА: technology\nКомпания представила новую версию своего приложения.",
     }] } }],
@@ -94,11 +97,25 @@ test("запрос новой карточки получает заголово
       summary: "Компания представила новую версию своего приложения.",
       more: null,
       category: ["technology"],
+      model: { provider: "gemini", model: "gemini-test-lite", modelVersion: "gemini-test-lite-001" },
     });
     assert.equal(fetchMock.mock.callCount(), 1);
+    let attempt = 0;
+    fetchMock.mock.mockImplementation(async () => {
+      const rejected = ++attempt === 1;
+      return Response.json({
+        modelVersion: rejected ? "rejected-version" : "accepted-version",
+        candidates: [{ finishReason: "STOP", content: { parts: [{ text: rejected ? "Но" : "Компания представила новую версию своего приложения." }] } }],
+      });
+    });
+    const retried = await summarizeArticle("Company updates the app", { rawSummary: "The company released an update today." });
+    assert.equal(attempt, 2);
+    assert.equal(retried.model?.modelVersion, "accepted-version");
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEYS;
     else process.env.GEMINI_API_KEYS = previousKey;
+    if (previousModels === undefined) delete process.env.GEMINI_MODELS;
+    else process.env.GEMINI_MODELS = previousModels;
   }
 });
 

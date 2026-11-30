@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pool, toVectorLiteral } from "../lib/db.js";
 import { cleanupBrowsers } from "../lib/browserAccounts.js";
 import { embed } from "../lib/embeddings.js";
-import { summarizeArticle, MIN_DETAIL_CONTEXT_LENGTH } from "../lib/summarizer.js";
+import { summarizeArticle, MIN_DETAIL_CONTEXT_LENGTH, type SummaryModel } from "../lib/summarizer.js";
 import { backfillArticleTitles } from "./translateTitles.js";
 import { SummaryQualityError } from "../lib/summaryQuality.js";
 import { queueSummaryAlert, flushSummaryAlerts, queueCoverageAlerts } from "./summaryAlerts.js";
@@ -680,11 +680,12 @@ export async function processSource(
       // именно эту пару главное+продолжение.
       let aiSummary: string | null = null;
       let aiSummaryMore: string | null = null;
+      let summaryModel: SummaryModel | null = null;
       const detailContext = excerpt ?? fullDescription;
       if (needsMore && detailContext && detailContext.length >= MIN_DETAIL_CONTEXT_LENGTH) {
         try {
           const result = await summarizeArticle(item.title, { excerpt, description: fullDescription, rawSummary });
-          if (result.more) ({ summary: aiSummary, more: aiSummaryMore } = result);
+          if (result.more) ({ summary: aiSummary, more: aiSummaryMore, model: summaryModel } = result);
           overloadedInRow = 0;
           await sleep(REQUEST_INTERVAL_MS);
         } catch (err) {
@@ -699,10 +700,14 @@ export async function processSource(
         }
       }
 
-      await pool.query(
+      const updated = await pool.query(
         `UPDATE articles SET category = $1, ai_summary = $2, ai_summary_more = $3 WHERE id = $4`,
         [inheritedCategory, aiSummary, aiSummaryMore, newId]
       );
+
+      if (updated.rowCount && summaryModel) {
+        console.log("SUMMARY_SAVED " + JSON.stringify({ articleId: newId, clusterId, kind: "cluster_upgrade", ...summaryModel }));
+      }
 
       console.log(`  + "${item.title.slice(0, 60)}..." → склеена с кластером #${clusterId}`);
       diagnostic.saved++;
@@ -722,11 +727,12 @@ export async function processSource(
     // сигналит NO_CONTENT. excerpt нигде не хранится — только временный
     // контекст для генерации, не для показа пользователю.
     let aiSummary: string;
+    let summaryModel: SummaryModel | null;
     let titleRu: string | null;
     let aiSummaryMore: string | null;
     let category: string[] | null;
     try {
-      ({ summary: aiSummary, more: aiSummaryMore, category, titleRu } = await summarizeArticle(item.title, {
+      ({ summary: aiSummary, more: aiSummaryMore, category, titleRu, model: summaryModel } = await summarizeArticle(item.title, {
         excerpt,
         description: fullDescription,
         rawSummary,
@@ -812,11 +818,14 @@ export async function processSource(
       continue;
     }
 
-    await pool.query(
+    const updated = await pool.query(
       `UPDATE articles SET ai_summary = $1, ai_summary_more = $2, category = $3, title_ru = $4 WHERE id = $5`,
       [aiSummary, aiSummaryMore, category, titleRu, newId]
     );
 
+    if (updated.rowCount && summaryModel) {
+      console.log("SUMMARY_SAVED " + JSON.stringify({ articleId: newId, clusterId, kind: "new_cluster", ...summaryModel }));
+    }
     if (!titleRu) outcome(diagnostic, "title_pending");
     console.log(`  + "${item.title.slice(0, 60)}..." → новый кластер #${clusterId}`);
     diagnostic.saved++;

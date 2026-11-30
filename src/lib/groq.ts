@@ -68,7 +68,8 @@ function waitMs(res: Response, message: string): number {
 export async function summarize(
   title: string,
   rawSummary: string,
-  systemPrompt: string = SUMMARY_PROMPT
+  systemPrompt: string = SUMMARY_PROMPT,
+  reportModel?: (model: string, modelVersion?: string) => void,
 ): Promise<string> {
   const body = JSON.stringify({
     model: GROQ_MODEL,
@@ -127,6 +128,7 @@ export async function summarize(
     if (data.choices?.[0]?.finish_reason !== "stop") throw new InvalidSummaryResponse(`groq_finish:${data.choices?.[0]?.finish_reason ?? "missing"}`);
     const text: string | undefined = data.choices?.[0]?.message?.content?.trim();
     if (!text) throw new InvalidSummaryResponse("groq_empty");
+    reportModel?.(GROQ_MODEL, typeof data.model === "string" ? data.model : undefined);
     return text;
   }
 }

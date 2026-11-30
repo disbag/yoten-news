@@ -162,7 +162,8 @@ function buildRequestBody(title: string, rawSummary: string, systemPrompt: strin
 export async function summarize(
   title: string,
   rawSummary: string,
-  systemPrompt: string = SUMMARY_PROMPT
+  systemPrompt: string = SUMMARY_PROMPT,
+  reportModel?: (model: string, modelVersion?: string) => void,
 ): Promise<string> {
   const models = getModels();
   const apiKeys = getApiKeys();
@@ -280,6 +281,7 @@ export async function summarize(
         throw new InvalidSummaryResponse("gemini_empty");
       }
       saveState({ model, keyIndex });
+      reportModel?.(model, typeof data.modelVersion === "string" ? data.modelVersion : undefined);
       return text;
     }
     if (switchTo === null) throw new Error("Gemini: превышено число повторов");
