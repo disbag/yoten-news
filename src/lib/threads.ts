@@ -1,3 +1,4 @@
+import { EDITORIAL_CHECK } from "./prompt.js";
 import { pool } from "./db.js";
 import { summarize, GeminiQuotaExhaustedError } from "./gemini.js";
 import { ensureImageHashes } from "./imageHash.js";
@@ -106,6 +107,8 @@ const THREAD_RULES = `НЕ относи новость к треду, если �
 export const THREAD_PROMPT = `Ты — редактор новостной ленты. Тебе дают НОВУЮ новость и пронумерованный список тредов. ${THREAD_DEFINITION}
 
 ${THREAD_RULES}
+
+${EDITORIAL_CHECK}
 
 Ответь строго двумя строками, без пояснений:
 ТРЕД: номер подходящего треда из списка или 0, если новость не продолжает ни один

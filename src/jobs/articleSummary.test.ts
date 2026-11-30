@@ -131,3 +131,23 @@ test("болгарские главное, продолжение и загол�
   assert.deepEqual(threadQualityIssues(`ТРЕД: 1\nНОВОЕ: ${more}`, 1), ["lead:language"]);
   assert.deepEqual(summaryQualityIssues("В Москве представили фильм «Какво ще стане». На премьере выступил режиссёр.", false), []);
 });
+
+test("повреждённые слова проверяются в заголовке, главном, продолжении и треде", async () => {
+  const { checkTranslatedTitle } = await import("../lib/titleTranslation.js");
+  const { threadQualityIssues } = await import("../lib/threadQuality.js");
+  const lead = "Владелец доставил машину в мастерскую.";
+  assert.deepEqual(checkTranslatedTitle("Я ненавиделю Amazon", "I hate Amazon"), { title: "Я ненавижу Amazon", issues: [] });
+  assert.deepEqual(checkTranslatedTitle("На складе осталось 68 бочрез", "68 drums remain").issues, ["damaged_word:бочрез"]);
+  for (const [sentence, issue] of [
+    ["На складе хранилось несколько бочрез.", "damaged_word:бочрез"],
+    ["Для перевозки потребовалась помощь грузоника.", "damaged_word:грузоника"],
+    ["Водитель вызвал гру�овик на помощь.", "replacement_character"],
+    ["Водитель вызвал гру\u200Bзовик на помощь.", "invisible_in_word"],
+  ]) {
+    assert.deepEqual(summaryQualityIssues(sentence, false), ["lead:" + issue]);
+    assert.deepEqual(summaryQualityIssues(lead + "\n===\n" + sentence, true), ["more:" + issue]);
+    assert.deepEqual(threadQualityIssues("ТРЕД: 1\nНОВОЕ: " + sentence, 1), ["lead:" + issue]);
+  }
+  assert.deepEqual(checkTranslatedTitle("Я люблю свой Kindle и ненавижу Amazon", "I love my Kindle. I hate Amazon.").issues, []);
+  assert.deepEqual(summaryQualityIssues("С помощью грузовика перевезли несколько бочек.", false), []);
+});

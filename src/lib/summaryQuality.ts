@@ -14,6 +14,16 @@ export function hasForeignLetterInRussianWord(text: string): boolean {
     /[а-яё]/iu.test(word) && /[^а-яё]/iu.test(word));
 }
 
+// Только подтверждённые опечатки из ленты. Имена и новые термины допустимы.
+const knownTypos = new Set(["ненавиделю", "бочрез", "грузоника"]);
+
+export function damagedTextIssue(text: string): string | null {
+  if (text.includes("\uFFFD")) return "replacement_character";
+  if (/[а-яё][\u200B\uFEFF][а-яё]/iu.test(text)) return "invisible_in_word";
+  const typo = text.toLowerCase().match(/\p{L}+/gu)?.find(word => knownTypos.has(word));
+  return typo ? `damaged_word:${typo}` : null;
+}
+
 // Эти формы характерны для болгарской прозы и редки в русском тексте.
 const bulgarianWords = new Set([
   "беше", "бяха", "във", "всъщност", "въпреки", "докато", "заради", "какво",
@@ -49,6 +59,8 @@ export function summaryQualityIssues(text: string, withMore: boolean): string[] 
     if ((t.match(/\p{L}+/gu)?.length ?? 0) < 4 || (t.match(/\p{L}/gu)?.length ?? 0) < 20) issues.push(`${prefix}:too_short`);
     if (!/[.!?…][»”"')\]]*$/.test(t)) issues.push(`${prefix}:unfinished`);
     if (/(^|\n)\s*(ТЕМА(?=\s|:|$)|заголовок\s*:|главное\s*:|подробности\s*:|часть\s*\d|===|```)/iu.test(t)) issues.push(`${prefix}:markup`);
+    const damage = damagedTextIssue(t);
+    if (damage) issues.push(`${prefix}:${damage}`);
     if (looksNonRussian(t, 20)) issues.push(`${prefix}:language`);
     if (isNoContentSignal(t) || /^(?:извините[,!]?\s*)?(?:я не могу|я не имею доступа|как (?:языковая модель|ИИ))(?=\s|[,.:!]|$)/iu.test(t)) issues.push(`${prefix}:model_commentary`);
   });
