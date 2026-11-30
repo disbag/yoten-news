@@ -61,6 +61,9 @@ export function coverageState(row: CoverageRow, now: number): string {
   if (EXCLUSIONS.has(reason)) return "excluded";
   if (reason === "no_text") return "no_text";
   if (reason === "invalid_date" || reason === "missing_title_link" || reason === "invalid_link") return "invalid_metadata";
+  // Издатель может обновить дату старой ссылки после штатной очистки статьи.
+  if (row.article_id === null && (reason === "known" || reason === "saved") &&
+      now - new Date(row.first_seen_at).getTime() >= 72 * 3_600_000) return "previously_known";
   const overdue = now - new Date(row.first_seen_at).getTime() >= 2 * 3_600_000 && row.observed_checks >= 2;
   if (row.article_id !== null) return overdue ? "stuck" : "processing";
   return overdue ? "missing" : "pending";

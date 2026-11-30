@@ -28,6 +28,14 @@ test("строка статьи без публикации выявляется
   assert.equal(coverageState({ ...row, article_id: 1 }, now), "stuck");
   assert.equal(coverageState({ ...row, article_id: 1, observed_checks: 0 }, now), "processing");
 });
+test("обновление даты старой известной ссылки не создаёт ложный пропуск", () => {
+  const first_seen_at = new Date(now - 7 * 24 * 3_600_000);
+  assert.equal(coverageState({ ...row, first_seen_at, decision: "known" }, now), "previously_known");
+  assert.equal(coverageState({ ...row, first_seen_at, decision: "saved" }, now), "previously_known");
+  assert.equal(coverageState({ ...row, decision: "known" }, now), "missing");
+  assert.equal(coverageState({ ...row, first_seen_at, decision: "summary_error" }, now), "missing");
+  assert.equal(coverageState({ ...row, first_seen_at, decision: "known", article_id: 1 }, now), "stuck");
+});
 test("ошибка даты не превращается в подтверждённый пропуск", () => {
   assert.equal(coverageState({ ...row, decision: "invalid_date", published_at: null }, now), "invalid_metadata");
 });

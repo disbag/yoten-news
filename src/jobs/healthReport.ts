@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pool } from "../lib/db.js";
 import { SOURCES } from "../config/sources.js";
 import { geminiOverload } from "./geminiOverload.js";
-import { sourceHealth, volumeBaseline, reportChunks, type VolumeDay } from "./healthDiagnostics.js";
+import { sourceHealth, reportChunks } from "./healthDiagnostics.js";
 import type { SourceDiagnostic } from "./sourceDiagnostics.js";
 
 // Ежедневный отчёт о состоянии ленты (DIS-81): работает ли сбор, отвечает ли
@@ -14,8 +14,7 @@ import type { SourceDiagnostic } from "./sourceDiagnostics.js";
 // у которых всё в порядке, не перечисляются.
 //
 // Данные: прогоны и их логи за сутки (GitHub Actions, через gh), диагностика
-// фидов и статьи за вчера по Москве. Объём сравнивается с сопоставимыми
-// днями за 56 дней. Отправка — ботом
+// фидов и статьи за вчера по Москве. Отправка — ботом
 // Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID); без них или с --dry отчёт
 // только печатается.
 const exec = promisify(execFile);
@@ -152,29 +151,26 @@ export async function collectArticles() {
      LEFT JOIN articles a ON a.source_id = s.id AND a.created_at >= ${today} - interval '7 days' AND a.created_at < ${today} AND a.visible_at IS NOT NULL
      GROUP BY s.name`
   );
-  const { rows: totals } = await pool.query<{ day: number; week: number; target_day: string }>(
-    `SELECT count(*) FILTER (WHERE created_at >= ${yesterday})::int AS day,
-            count(*) FILTER (WHERE created_at < ${yesterday})::int AS week,
-            to_char((now() AT TIME ZONE 'Europe/Moscow')::date - 1, 'YYYY-MM-DD') AS target_day
-     FROM articles WHERE created_at >= ${today} - interval '7 days' AND created_at < ${today} AND visible_at IS NOT NULL`
+  const { rows: [total] } = await pool.query<{ day: number }>(
+    `SELECT count(*)::int AS day FROM articles
+     WHERE created_at >= ${yesterday} AND created_at < ${today} AND visible_at IS NOT NULL`
   );
-  return { rows, total: totals[0] };
+  return { rows, total };
 }
 
 export async function collectDiagnostics() {
   try {
-    const { rows: [tables] } = await pool.query<{ runs: string | null; volumes: string | null }>(
-      "SELECT to_regclass('source_fetch_diagnostics')::text AS runs, to_regclass('source_volume_daily')::text AS volumes"
+    const { rows: [table] } = await pool.query<{ runs: string | null }>(
+      "SELECT to_regclass('source_fetch_diagnostics')::text AS runs"
     );
-    if (!tables.runs || !tables.volumes) return { records: [] as SourceDiagnostic[], history: [] as VolumeDay[], available: false };
-    const [runs, volumes] = await Promise.all([
-      pool.query<{ data: SourceDiagnostic }>("SELECT data FROM source_fetch_diagnostics WHERE observed_at > now() - interval '1 day' ORDER BY observed_at"),
-      pool.query<VolumeDay>("SELECT day::text, name, articles FROM source_volume_daily WHERE day >= (now() AT TIME ZONE 'Europe/Moscow')::date - 56"),
-    ]);
-    return { records: runs.rows.map(r => r.data), history: volumes.rows, available: true };
+    if (!table.runs) return { records: [] as SourceDiagnostic[], available: false };
+    const { rows } = await pool.query<{ data: SourceDiagnostic }>(
+      "SELECT data FROM source_fetch_diagnostics WHERE observed_at > now() - interval '1 day' ORDER BY observed_at"
+    );
+    return { records: rows.map(row => row.data), available: true };
   } catch (err) {
     console.error(`Диагностика отчёта недоступна: ${(err as Error).message}`);
-    return { records: [] as SourceDiagnostic[], history: [] as VolumeDay[], available: false };
+    return { records: [] as SourceDiagnostic[], available: false };
   }
 }
 
@@ -212,14 +208,10 @@ async function main() {
     const r = { name, ...(byName.get(name) ?? empty) };
     const log = runs.sources.get(r.name);
     const records = diagnostics.records.filter(d => d.name === name);
-    const health = sourceHealth(records, Date.now());
-    const baseline = volumeBaseline(diagnostics.history, name, articles.total.target_day);
+    const health = sourceHealth(records);
     const issues: string[] = [];
     issues.push(...health.problems.map(esc));
     if (health.notes.length) sourceNotes.push(`• <b>${esc(name)}</b> — ${health.notes.map(esc).join("; ")}`);
-    else if (baseline !== null && baseline >= 2 && r.n_day < baseline * 0.5 && !health.problems.length) {
-      sourceNotes.push(`• <b>${esc(name)}</b> — за вчера ${r.n_day} статей; в сопоставимые дни ~${Math.round(baseline)}, техническая причина не подтверждена`);
-    }
     if (!records.length && log && log.rssErrors >= 2 && log.rssErrors >= log.runs / 2) {
       issues.push(`RSS не открывается: ${esc(log.lastRssError ?? "ошибка")} в ${log.rssErrors} из ${log.runs} прогонов`);
     }
@@ -244,17 +236,11 @@ async function main() {
   if (runs.failed) problems.push(`Прогонов с ошибкой: ${runs.failed} из ${runs.total}`);
   if (runs.stops) problems.push(`Прогон останавливался из-за лимитов моделей: ${plural(runs.stops, "раз", "раза", "раз")}`);
   if (runs.threadErrors) problems.push(`Ошибки раскладки по тредам: ${runs.threadErrors}`);
-  const dailyTotals = new Map<string, number>();
-  for (const row of diagnostics.history) dailyTotals.set(row.day, (dailyTotals.get(row.day) ?? 0) + row.articles);
-  const usualPerDay = volumeBaseline([...dailyTotals].map(([day, articles]) => ({ day, name: "total", articles })), "total", articles.total.target_day);
-  if (usualPerDay !== null && usualPerDay > 0 && articles.total.day < usualPerDay * 0.5)
-    problems.push(`За вчера статей ${articles.total.day} — вдвое меньше сопоставимых дней (~${Math.round(usualPerDay)})`);
   if (siteProblem) problems.push(`Сайт: ${esc(siteProblem)}`);
 
   const date = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Europe/Moscow" });
   const lines = [`<b>Yoten — ${date}</b>`];
-  const summary = `${plural(runs.total, "прогон", "прогона", "прогонов")} сбора за сутки; статей за вчера ${articles.total.day}` +
-    (usualPerDay !== null ? ` (в сопоставимые дни ~${Math.round(usualPerDay)})` : " (история для сравнения накапливается)");
+  const summary = `${plural(runs.total, "прогон", "прогона", "прогонов")} сбора за сутки; статей за вчера ${articles.total.day}`;
   if (!problems.length && !sourceProblems.length) {
     lines.push(`✅ Всё работает: ${summary}, сайт отвечает.`);
   } else {

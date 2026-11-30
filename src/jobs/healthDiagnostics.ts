@@ -1,20 +1,6 @@
 import type { SourceDiagnostic } from "./sourceDiagnostics.js";
 
-export type VolumeDay = { day: string; name: string; articles: number };
-const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
-const weekend = (day: string) => [0, 6].includes(weekday(day));
-
-// Сначала тот же день недели. До накопления двух недель — сопоставимые
-// будни/выходные. При малой выборке не изображаем статистическую уверенность.
-export function volumeBaseline(history: VolumeDay[], name: string, targetDay: string): number | null {
-  const earlier = history.filter(r => r.name === name && r.day < targetDay);
-  const sameDay = earlier.filter(r => weekday(r.day) === weekday(targetDay));
-  const comparable = earlier.filter(r => weekend(r.day) === weekend(targetDay));
-  const sample = sameDay.length >= 2 ? sameDay : comparable.length >= 3 ? comparable : [];
-  return sample.length ? sample.reduce((sum, r) => sum + r.articles, 0) / sample.length : null;
-}
-
-export function sourceHealth(records: SourceDiagnostic[], now: number): { problems: string[]; notes: string[] } {
+export function sourceHealth(records: SourceDiagnostic[]): { problems: string[]; notes: string[] } {
   const problems: string[] = [], notes: string[] = [];
   const feeds = new Map<number, SourceDiagnostic[]>();
   for (const d of records) feeds.set(d.sourceId, [...(feeds.get(d.sourceId) ?? []), d]);
@@ -36,11 +22,6 @@ export function sourceHealth(records: SourceDiagnostic[], now: number): { proble
     if (recent.length === 2 && recent.every(r => r.retryNeeded && r.attempted > 0 && r.saved === 0 && (r.summaryErrors > 0 || r.outcomes.interrupted))) {
       problems.push(`статьи получены, но обработка не завершилась${label}`);
     } else if (last.deferred) notes.push(`догрузку ожидают ${last.deferred} статей${label}`);
-  }
-  const valid = [...feeds.values()].map(rows => rows.at(-1)!).filter(r => !r.feedError);
-  if (valid.length && valid.every(r => r.items > 0 && r.freshItems === 0)) {
-    const newest = valid.map(r => r.newestItemAt).filter((x): x is string => !!x).sort().at(-1);
-    if (newest) notes.push(`в RSS нет публикаций за последние сутки; последней ~${Math.max(0, Math.floor((now - Date.parse(newest)) / 3_600_000))} ч`);
   }
   return { problems, notes };
 }

@@ -1069,7 +1069,7 @@ async function main() {
     const coverageAlerts: CoverageAlert[] = [];
     const sendCoverageAlerts = batchRevealed && process.env.FETCH_COVERAGE_ALERTS === "1";
     if (coverageReady) await coverageReport(runId, coverageAlerts).then(async report => {
-      console.log("COVERAGE_SHADOW " + JSON.stringify(report));
+      console.log("COVERAGE_SHADOW " + JSON.stringify({ ...report, sendingEnabled: sendCoverageAlerts }));
       if (coverageAlerts.length) {
         console.log("COVERAGE_ALERT_CANDIDATES " + JSON.stringify({
           sendingEnabled: sendCoverageAlerts, count: coverageAlerts.length, examples: coverageAlerts.slice(0, 10),
