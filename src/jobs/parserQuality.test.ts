@@ -14,6 +14,25 @@ function parse(name: string, html: string) {
   return parseArticleHtml(html, s.homepageUrl, s.contentSelector, s.gallery);
 }
 
+test("Motor1: обложка, фото из текста и миниатюры галереи без повторов и рекомендаций", () => {
+  const cdn = "https://cdn.motor1.com/images/mgl";
+  const html = `<meta property="og:image" content="${cdn}/Cover/s1/cover.jpg">
+    <article><div class="postBody">
+      <section data-widget="image"><picture>
+        <source srcset="${cdn}/Inline/s5/editorial.webp 213w, ${cdn}/Inline/s3/editorial.webp 1280w">
+        <img src="${cdn}/Inline/s4/editorial.jpg">
+      </picture></section>
+      <section data-widget="video"><img src="https://cdn.motor1.com/images/video-thumbs/clip.jpg"></section>
+      <section data-widget="image"><img src="https://other.example/images/mgl/Other/s3/foreign.jpg"></section>
+      <div class="msnt-photo-thumb-gallery"><img src="${cdn}/Gallery/s5/gallery.jpg"></div>
+    </div><aside><img src="${cdn}/Related/s3/related.jpg"></aside></article>`;
+  assert.deepEqual(parse("Motor1", html).gallery, [
+    `${cdn}/Cover/s3/cover.jpg`, `${cdn}/Inline/s3/editorial.jpg`, `${cdn}/Gallery/s3/gallery.jpg`,
+  ]);
+  assert.deepEqual(parse("Motor1", html.replace('data-widget="image"', 'data-widget="unrelated"')
+    .replace('class="msnt-photo-thumb-gallery"', 'class="unrelated"')).gallery, []);
+});
+
 test("THR/Variety: скрипты не расходуют контекст и не вытесняют окончание", () => {
   for (const name of ["The Hollywood Reporter", "Variety"]) {
     const content = `<p>${body.repeat(90)}</p><script>${"window.advertising();".repeat(1000)}</script><style>ad{display:block}</style><p>The final paragraph describes the completed project.</p>`;

@@ -474,8 +474,13 @@ const GALLERY_SITES: Record<
     leadWithCover: true,
   },
   motor1: {
-    selector: ".msnt-photo-thumb-gallery img, .msnt-photo-thumb-gallery source",
+    // Редакционные фото внутри текста бывают и в статьях без виджета галереи.
+    selector: [
+      ".msnt-photo-thumb-gallery :is(img, source)",
+      'article .postBody [data-widget="image"] :is(img, source)',
+    ].join(", "),
     normalize: (url) => {
+      if (url.hostname !== "cdn.motor1.com") return null;
       const match = url.pathname.match(MOTOR1_IMAGE_PATH);
       if (!match) return null;
       url.search = "";
