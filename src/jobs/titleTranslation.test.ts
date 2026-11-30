@@ -82,3 +82,16 @@ test("снимает редакционную помету только в ко�
     assert.deepEqual(parseTranslatedTitles(JSON.stringify([{ id: 11, title: input }]), [originals[0]]), [{ id: 11, title }]);
   }
 });
+
+test("короткие английские заголовки отклоняются, названия произведений и моделей допустимы", () => {
+  for (const text of [
+    "The best Sunday roast in London", "How America broke the turkey",
+    "All NoFlusher Tags In GTA 6", "29 Delicious Hanukkah Recipes for Every Course",
+  ]) {
+    assert.equal(parseTranslatedTitles(JSON.stringify([{ id: 11, title: text }]), [{ id: 11, title: text }]), null);
+  }
+  for (const title of ["2028 Porsche 718 EV", "«The Best of Me»", "you made me / skin on linen"]) {
+    const item = { id: 11, title };
+    assert.deepEqual(parseTranslatedTitles(JSON.stringify([item]), [item]), [item]);
+  }
+});

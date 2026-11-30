@@ -1,4 +1,4 @@
-import { hasForeignLetterInRussianWord, looksNonRussian } from "./summaryQuality.js";
+import { hasForeignLetterInRussianWord, looksBulgarian, looksNonRussian } from "./summaryQuality.js";
 
 export const TITLE_TRANSLATION_RULES = `Переведи исходный заголовок на русский как можно ближе к оригиналу. Сохраняй смысл, вопросительную или утвердительную форму, числа, имена и оговорки. Не пересказывай, не перефразируй, не добавляй факты и пояснения. Названия брендов, игр и произведений сохраняй в оригинале, если общепринятого русского названия нет. Должности и описания роли переводи, даже если рядом стоит название бренда: Lovable chief people officer → директор по персоналу Lovable. Уже русский заголовок оставляй без изменений.
 Начинай заголовок с заглавной буквы, если он начинается с обычного слова. Сохраняй фирменное написание названий, например iPhone и macOS.`;
@@ -26,10 +26,20 @@ export function capitalizeTranslatedTitle(title: string): string {
 // рядом с брендом. Проверяем полные названия должностей, не аббревиатуры.
 const untranslatedRole = /\b(?:chief\s+(?:people|executive|financial|technology|operating|marketing|product|human resources)\s+officer|head\s+of\s+(?:people|human resources|marketing|engineering|communications))\b/i;
 
+function looksLikeEnglishHeadline(title: string): boolean {
+  if (/[а-яё]/iu.test(title)) return false;
+  // Название произведения в кавычках может составлять весь заголовок.
+  if (/^(?:«[^»]+»|“[^”]+”|"[^"]+")$/.test(title)) return false;
+  const words = title.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.length < 4) return false;
+  return /^(?:why|how|what|when|where|who|which|all|everything|your|are|is)\b/i.test(title)
+    || (words.length >= 5 && /\b(?:that|coming to|to binge|make gentle|the best|the end of|and the|for every)\b/i.test(title));
+}
+
 // Длинные названия продуктов могут занимать большую часть русского
 // заголовка. Учитываем только латинские имена, уже присутствующие в оригинале.
 function titleLooksNonRussian(title: string, original: string): boolean {
-  if (hasForeignLetterInRussianWord(title)) return true;
+  if (hasForeignLetterInRussianWord(title) || looksBulgarian(title) || looksLikeEnglishHeadline(title)) return true;
   if (/[а-яё]/iu.test(title) && untranslatedRole.test(original)) {
     // Цитата может быть самостоятельным названием произведения.
     const outsideQuotes = title.replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, " ");

@@ -101,3 +101,16 @@ test("запрос новой карточки получает заголово
     else process.env.GEMINI_API_KEYS = previousKey;
   }
 });
+
+test("болгарские главное, продолжение и заголовок Monocle не проходят контроль языка", async () => {
+  const { parseArticleResponse } = await import("../lib/summarizer.js");
+  const { threadQualityIssues } = await import("../lib/threadQuality.js");
+  const title = "С Испания с Педро Санчес ли приключи, или е готова за крайната десница?";
+  const lead = "Премиерът на Испания Педро Санчес е изправен пред несигурно политическо бъдеще заради разследвания за корупция срещу негови колеги.";
+  const more = "През мандата на Санчес бяха приети закони за евтаназията. Неговите опоненти критикуват позицията спрямо НАТО.";
+  const original = "Has Spain had enough of Sánchez – or is it ready for the far right?";
+  assert.equal(parseArticleResponse(`ЗАГОЛОВОК: ${title}\nТЕМА: politics\n${lead}`, original).titleRu, null);
+  assert.deepEqual(summaryQualityIssues(`${lead}\n===\n${more}`, true), ["lead:language", "more:language"]);
+  assert.deepEqual(threadQualityIssues(`ТРЕД: 1\nНОВОЕ: ${more}`, 1), ["lead:language"]);
+  assert.deepEqual(summaryQualityIssues("В Москве представили фильм «Какво ще стане». На премьере выступил режиссёр.", false), []);
+});

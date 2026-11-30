@@ -14,8 +14,22 @@ export function hasForeignLetterInRussianWord(text: string): boolean {
     /[а-яё]/iu.test(word) && /[^а-яё]/iu.test(word));
 }
 
+// Эти формы характерны для болгарской прозы и редки в русском тексте.
+const bulgarianWords = new Set([
+  "беше", "бяха", "във", "всъщност", "въпреки", "докато", "заради", "какво",
+  "където", "който", "която", "които", "междувременно", "обаче", "отново",
+  "поради", "премиерът", "правителството", "спрямо", "срещу", "също", "тези",
+]);
+export function looksBulgarian(text: string): boolean {
+  const prose = text.replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, " ").trim() || text;
+  const words = prose.toLowerCase().match(/[а-яё]+/gu) ?? [];
+  const matches = new Set(words.filter(word => bulgarianWords.has(word)));
+  if (matches.size >= 2) return true;
+  return /(?:^|[^а-яё])(?:е готова? за|готов[аи]? ли [ес]|крайната десница|какво ще)(?=$|[^а-яё])/iu.test(prose);
+}
+
 export function looksNonRussian(text: string, minLetters = 40): boolean {
-  if (hasForeignLetterInRussianWord(text)) return true;
+  if (hasForeignLetterInRussianWord(text) || looksBulgarian(text)) return true;
   if ((text.match(/[әғқңөұүһіїєґўӘҒҚҢӨҰҮҺІЇЄҐЎ]/g)?.length ?? 0) >= 3) return true;
   const letters = text.match(/\p{L}/gu) ?? [];
   return letters.length >= minLetters && letters.filter(ch => /[\u0400-\u04FF]/.test(ch)).length / letters.length < 0.3;
