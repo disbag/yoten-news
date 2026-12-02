@@ -54,6 +54,7 @@ export const SOURCE_GROUPS: { label: string; sources: string[] }[] = [
       "DesignWanted",
       "Fast Company",
       "Abduzeedo",
+      "Designcollector",
       "Azure",
     ],
   },

@@ -60,5 +60,5 @@ test("Полный description: без скриптов, с фото; корот
   assert.equal(sufficientFeedArticle("Short teaser"), false);
   assert.equal(sufficientFeedArticle(undefined), false);
   assert.equal(descriptionArticle(undefined), undefined);
-  assert.deepEqual(SOURCES.filter(s => s.feedDescriptionIsFull).map(s => s.name).sort(), ["Fast Company", "GameSpot"]);
+  assert.deepEqual(SOURCES.filter(s => s.feedDescriptionIsFull).map(s => s.name).sort(), ["Designcollector", "Fast Company", "GameSpot"]);
 });

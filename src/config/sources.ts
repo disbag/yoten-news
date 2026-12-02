@@ -641,6 +641,15 @@ export const SOURCES: SourceConfig[] = [
     gallery: "abduzeedo",
   },
   {
+    // Squarespace RSS: полный текст и редакционные фото в description.
+    name: "Designcollector",
+    rssUrl: "https://designcollector.net/likes?format=rss",
+    homepageUrl: "https://designcollector.net",
+    gallery: "designcollector",
+    feedDescriptionIsFull: true,
+    preferFeedContent: true,
+  },
+  {
     // Авиация (США): новости FAA и NTSB, самолёты, пилотирование, история.
     // Полный текст в content:encoded, страницы не закрыты. Рубрика «Aircraft
     // For Sale Top Picks» — обзоры конкретных самолётов на продажу из

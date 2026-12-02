@@ -355,6 +355,7 @@ export type GallerySite =
   | "fastcompany"
   | "architectureau"
   | "designwanted"
+  | "designcollector"
   | "abduzeedo"
   | "guardian"
   | "flying"
@@ -758,6 +759,20 @@ const GALLERY_SITES: Record<
       return url;
     },
     leadWithCover: true,
+    from: "rss",
+  },
+  designcollector: {
+    // Берём фото из блоков Squarespace. Ссылки из встроенных видео
+    // и соцсетей в галерею не попадают.
+    selector: "img[data-image][src]",
+    normalize: (url) => {
+      if (url.protocol !== "https:" || url.hostname !== "images.squarespace-cdn.com" ||
+        !url.pathname.startsWith("/content/v1/")) return null;
+      url.search = "?format=1500w";
+      return url;
+    },
+    leadWithCover: false,
+    coverFromFirstFrame: true,
     from: "rss",
   },
   domino: {
