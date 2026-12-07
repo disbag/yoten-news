@@ -29,10 +29,10 @@ const BROWSER_HEADERS = {
 // упирался в timeout-minutes джобы или пользователь не останавливал его
 // вручную — retry (attempts) тут не спасает, если сам fetch не возвращает
 // управление.
-async function fetchHtmlChunk(url: string, maxBytes = 500_000, attempts = 3): Promise<string> {
+async function fetchHtmlChunk(url: string, maxBytes = 500_000, attempts = 3, headers = BROWSER_HEADERS): Promise<string> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const res = await fetch(url, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
       // Отказ в доступе (401/403 у Bloomberg, WSJ, NYT — платный доступ или
       // защита от ботов) на повторе не меняется, а два повтора с паузами
       // стоили ~3 с на каждую статью закрытого издания. Повторяем только
@@ -345,6 +345,7 @@ export type GallerySite =
   | "designboom"
   | "maxim"
   | "monocle"
+  | "moscowtimes"
   | "artnewspaper"
   | "itsnicethat"
   | "creativeboom"
@@ -761,6 +762,13 @@ const GALLERY_SITES: Record<
     leadWithCover: true,
     from: "rss",
   },
+  moscowtimes: {
+    selector: "article.article .article__body img",
+    normalize: (url) => url.protocol === "https:" &&
+      url.hostname === "static.themoscowtimes.com" && url.pathname.startsWith("/image/") ? url : null,
+    leadWithCover: true,
+    lazy: true,
+  },
   designcollector: {
     // Берём фото из блоков Squarespace. Ссылки из встроенных видео
     // и соцсетей в галерею не попадают.
@@ -905,6 +913,16 @@ export type OgTags = { headline?: string; description?: string; image?: string; 
 function editorialTextSelector(url: URL): string | undefined {
   const host = url.hostname.replace(/^www\./, "");
   const path = url.pathname;
+  if (host === "hollywoodreporter.com" && path.startsWith("/gallery/")) {
+    return ".pmc-fallback-list-item :is(h2,h3,p)";
+  }
+  if (host === "popularmechanics.com" || host === "goodhousekeeping.com") {
+    return ".article-body-content > :is(p,h2,h3)";
+  }
+  if (host === "fortune.com") return "article.article-content > p, article.article-content > .paywall > :is(p,h2,h3)";
+  if (host === "variety.com" || host === "rollingstone.com") {
+    return "article .a-content .pmc-paywall > p, article .a-content.pmc-paywall > p, article .a-content .pmc-not-a-paywall > p, article .pmc-fallback-list-item :is(h2,h3,p)";
+  }
   if (host === "cntraveler.com" && path.startsWith("/gallery/")) {
     return '[class*="GalleryPageTextBlock"] p, .gallery__slides__slide h3, .gallery__slides__slide [class*="UnifiedProductCardDescriptionWrapper"] p';
   }
@@ -927,12 +945,17 @@ export async function fetchOgTags(
   // статьи идут с ~910КБ до ~1.01МБ при странице ~1.05-1.1МБ — прежний лимит
   // 1МБ срезал последние кадры. Читаем с запасом именно для них.
   const pageUrl = new URL(url);
+  // Издание отвечает 403 на общий имитирующий браузер User-Agent и
+  // принимает обычный запрос, который явно идентифицирует сборщик Yoten.
+  const headers = /^(?:www\.)?(?:themoscowtimes|theguardian)\.com$/.test(pageUrl.hostname)
+    ? { "User-Agent": "Yoten RSS Reader (+https://yoten.io/)", Accept: "text/html" }
+    : BROWSER_HEADERS;
   const abduzeedo = ["abduzeedo.com", "www.abduzeedo.com"].includes(pageUrl.hostname) && gallery === "abduzeedo";
   const isPmcList = /^(?:www\.)?(?:variety\.com|hollywoodreporter\.com)$/.test(pageUrl.hostname)
     && pageUrl.pathname.startsWith("/lists/");
   try {
     const html = await fetchHtmlChunk(url, isPmcList || editorialTextSelector(pageUrl) || (gallery && !galleryFromRss(gallery))
-      ? 1_500_000 : undefined);
+      ? 1_500_000 : undefined, undefined, headers);
     if (abduzeedo && !extractBySelector(cheerio.load(html), ".article-body")) {
       throw new Error("Abduzeedo: отсутствует тело статьи");
     }

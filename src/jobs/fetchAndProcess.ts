@@ -500,7 +500,8 @@ export async function processSource(
       // Исключение — источники с preferFeedContent (Future plc): там RSS
       // отдаёт статью целиком и чисто, а страница длиннее только за счёт
       // мусора (биография автора, дисклеймер), см. src/config/sources.ts.
-      if (sourceConfig?.preferFeedContent && feedContent) excerpt = feedContent;
+      if (sourceConfig?.preferFeedContent && feedContent &&
+        (sufficientFeedArticle(feedContent) || !sufficientFeedArticle(og.excerpt))) excerpt = feedContent;
       else
         excerpt =
           (feedContent?.length ?? 0) >= (og.excerpt?.length ?? 0) ? feedContent ?? og.excerpt : og.excerpt;

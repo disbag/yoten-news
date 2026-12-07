@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as cheerio from "cheerio";
 import { fetchOgTags, parseArticleHtml, extractFeedGallery } from "../lib/ogTags.js";
-import { descriptionArticle, sufficientFeedArticle } from "../lib/feedArticle.js";
+import { cleanFeedMarkup, descriptionArticle, sufficientFeedArticle } from "../lib/feedArticle.js";
 import { SOURCES } from "../config/sources.js";
 
 const text = "The design studio created a new identity with typography and photographs for the project. ".repeat(10);
@@ -61,4 +61,56 @@ test("Полный description: без скриптов, с фото; корот
   assert.equal(sufficientFeedArticle(undefined), false);
   assert.equal(descriptionArticle(undefined), undefined);
   assert.deepEqual(SOURCES.filter(s => s.feedDescriptionIsFull).map(s => s.name).sort(), ["Designcollector", "Fast Company", "GameSpot"]);
+});
+
+test("The Moscow Times: именованный клиент, текст статьи и только редакционные фото", async t => {
+  const source = SOURCES.find(s => s.name === "The Moscow Times")!;
+  const cdn = "https://static.themoscowtimes.com/image/article_1360";
+  const request = t.mock.method(globalThis, "fetch", async (_input: string, init?: RequestInit) => {
+    assert.match(new Headers(init?.headers).get("User-Agent") ?? "", /^Yoten RSS Reader/);
+    return new Response(`<meta property="og:image" content="${cdn}/cover.jpg">
+      <article class="article"><div class="article__body"><p>${text}</p>
+        <a class="reference"><img src="${cdn}/other.jpg">Related story</a>
+        <figure><img src="${cdn}/inside.jpg"></figure>
+      </div></article><article class="card"><img src="${cdn}/related.jpg"></article>`);
+  });
+  const result = await fetchOgTags(source.homepageUrl + "/story", source.contentSelector, source.gallery);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(result.excerpt, text.trim());
+  assert.equal(result.image, cdn + "/cover.jpg");
+  assert.deepEqual(result.gallery, [cdn + "/cover.jpg", cdn + "/inside.jpg"]);
+});
+
+test("подписи фотогалереи THR дополняют короткий анонс без соседних карточек", () => {
+  const html = `<article><p>Короткий анонс</p><div class="pmc-fallback-list-item"><h2>Премьера</h2><p>${text}</p></div></article><aside>Related stories</aside>`;
+  const result = parseArticleHtml(html, "https://www.hollywoodreporter.com/gallery/premiere/");
+  assert.ok(result.excerpt?.includes(text.trim()));
+  assert.ok(result.excerpt?.includes("Премьера"));
+  assert.ok(!result.excerpt?.includes("Related stories"));
+});
+
+test("Промоблоки исключаются из HTML и RSS, соседние редакционные абзацы сохраняются", () => {
+  const cases = [
+    ["theguardian.com", '<aside aria-label="newsletter promotion"><p>Newsletter</p><img src="/promo.jpg"></aside>'],
+    ["hyperallergic.com", '<p>Want to take part? Check out our submission guidelines</p><aside class="paywall content-cta">Register</aside>'],
+    ["variety.com", '<p><a>Oscar category page with rankings&gt;&gt;&gt;</a></p>'],
+  ];
+  for (const [host, promo] of cases) {
+    const html = `<article><p>${text}</p>${promo}<p>Final paragraph.</p></article>`;
+    const url = `https://${host}/report`;
+    assert.equal(parseArticleHtml(html, url, "article").excerpt, text.trim() + " Final paragraph.");
+    const feed = cheerio.load(cleanFeedMarkup(html, url)!);
+    assert.equal(feed.text().replace(/\s+/g, " ").trim(), text.trim() + " Final paragraph.");
+    assert.equal(feed("img").length, 0);
+  }
+});
+
+test("Fortune: заголовок URL может относиться ко второму сюжету дайджеста", () => {
+  const html = `<article class="article-content"><h3>ONE BIG THING</h3><h2>Other news</h2><p>Unrelated introduction</p>
+    <div class="paywall"><h3>MORE FROM FORTUNE</h3><p>Related story</p><h3>Politics</h3>
+    <h2>Congress prepares final committee report</h2><p>${text}</p>
+    <h3>THE MARKETS</h3><p>Unrelated conclusion</p></div></article>`;
+  const url = "https://fortune.com/2026/12/03/congress-prepares-final-committee-report/";
+  assert.equal(parseArticleHtml(html, url).excerpt, text.trim());
+  assert.doesNotMatch(cheerio.load(cleanFeedMarkup(html, url)!).text(), /Related story|Unrelated/);
 });

@@ -560,6 +560,7 @@ export const SOURCES: SourceConfig[] = [
     name: "Hyperallergic",
     rssUrl: "https://hyperallergic.com/rss/",
     homepageUrl: "https://hyperallergic.com",
+    contentSelector: ".post-content.gh-content > p",
     gallery: "hyperallergic",
     preferFeedContent: true,
     skipCategoryPattern: /\b(?:newsletter|sponsored|announcement|opportunities)\b/i,
@@ -759,6 +760,8 @@ export const SOURCES: SourceConfig[] = [
     name: "The Moscow Times",
     rssUrl: "https://www.themoscowtimes.com/rss/news",
     homepageUrl: "https://www.themoscowtimes.com",
+    contentSelector: "article.article .article__body",
+    gallery: "moscowtimes",
   },
   {
     // Бизнес, технологии, рынки, корпорации (США). Полный текст в
