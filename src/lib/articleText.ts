@@ -49,6 +49,17 @@ export function cleanArticleDom($: CheerioAPI, url: string): void {
       if (/^(?:9to5Mac is brought to you by\b|FTC:|Follow [^:]{1,80}:)/i.test($(el).text().trim())) $(el).remove();
     });
   }
+  if (host === "newyorker.com" && /^\/magazine\/\d{4}\//.test(new URL(url).pathname)) {
+    // Журнальные вставки имеют собственную карточку и ссылку на отдельную карикатуру.
+    // Сохраняем рисунки в материалах о карикатурах и обычные редакционные иллюстрации.
+    const headline = $("h1").first().text() || $('meta[property="og:title"]').attr("content") || "";
+    if (!/\bcartoons?(?:ists?|ing)?\b/i.test(headline + " " + new URL(url).pathname)) {
+      $('article .body__inner-container figure.asset-embed .responsive-cartoon a.responsive-cartoon__image-link').each((_, el) => {
+        const href = $(el).attr("href") ?? "";
+        if (/^(?:https:\/\/(?:www\.)?newyorker\.com)?\/cartoon\//i.test(href)) $(el).closest("figure").remove();
+      });
+    }
+  }
   if (host === "fortune.com") cleanFortuneDigest($, url);
   if (host === "theguardian.com") $('aside[aria-label="newsletter promotion"]').remove();
   if (host === "hyperallergic.com") {

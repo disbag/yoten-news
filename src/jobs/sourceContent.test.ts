@@ -114,3 +114,17 @@ test("Fortune: заголовок URL может относиться ко вт�
   assert.equal(parseArticleHtml(html, url).excerpt, text.trim());
   assert.doesNotMatch(cheerio.load(cleanFeedMarkup(html, url)!).text(), /Related story|Unrelated/);
 });
+
+test("The New Yorker: журнальная карикатура отделена от иллюстраций статьи", () => {
+  const cover = "https://media.newyorker.com/photos/cover/master/w_1280,c_limit/cover.jpg";
+  const illustration = "https://media.newyorker.com/photos/art/master/w_1280,c_limit/art.jpg";
+  const cartoon = "https://media.newyorker.com/cartoons/123/master/cartoon.jpg";
+  const html = `<meta property="og:image" content="${cover}"><article><div class="body__inner-container">
+    <figure class="AssetEmbedWrapper asset-embed"><div class="responsive-cartoon"><a class="responsive-cartoon__image-link" href="/cartoon/a123"><img src="${cartoon}"></a></div></figure>
+    <figure class="AssetEmbedWrapper asset-embed"><img src="${illustration}"></figure></div></article>`;
+  const parse = (path: string) => parseArticleHtml(html, "https://www.newyorker.com" + path, undefined, "condenast").gallery;
+  assert.deepEqual(parse("/magazine/2026/12/14/the-eternal-light-of-akari"), [cover, illustration]);
+  for (const path of ["/cartoon/a123", "/magazine/2026/12/14/the-cartoonist"]) {
+    assert.deepEqual(parse(path), [cover, cartoon, illustration]);
+  }
+});
