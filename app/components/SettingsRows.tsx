@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 // Общие элементы подразделов настроек: группа с заголовком и строка
 // "название + переключатель справа" (по макету настройки ленты, DIS-28).
@@ -30,21 +31,34 @@ export function SettingsGroup({ title, children, role }: { title: string; childr
 
 export function SettingsRow({
   label,
+  labelHref,
   checked,
   role,
   onClick,
   children,
 }: {
   label: string;
+  labelHref?: string;
   checked: boolean;
   role: "switch" | "radio";
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
-    <button type="button" role={role} aria-checked={checked} className="row" onClick={onClick}>
-      <span className="name">{label}</span>
-      {children}
+    <>
+      {labelHref ? (
+        <div className="row">
+          <Link href={labelHref} prefetch={false} className="name-link">{label}</Link>
+          <button type="button" role={role} aria-label={label} aria-checked={checked} className="toggle-button" onClick={onClick}>
+            {children}
+          </button>
+        </div>
+      ) : (
+        <button type="button" role={role} aria-checked={checked} className="row" onClick={onClick}>
+          <span className="name">{label}</span>
+          {children}
+        </button>
+      )}
       <style jsx>{`
         .row {
           display: flex;
@@ -56,15 +70,33 @@ export function SettingsRow({
           background: none;
           font: inherit;
           text-align: left;
+        }
+        button.row, .toggle-button {
           cursor: pointer;
+        }
+        .toggle-button {
+          display: grid;
+          place-items: center;
+          margin-inline-start: auto;
+          min-width: 24px;
+          min-height: 24px;
+          padding: 0;
+          border: 0;
+          background: none;
         }
         .name {
           flex: 1 0 0;
+        }
+        .name, .row :global(.name-link) {
           min-width: 0;
           font-size: 20px;
           color: var(--text-soft);
         }
+        .row :global(.name-link:hover),
+        .row :global(.name-link:focus-visible) {
+          text-decoration: underline;
+        }
       `}</style>
-    </button>
+    </>
   );
 }

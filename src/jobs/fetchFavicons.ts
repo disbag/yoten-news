@@ -15,21 +15,34 @@ import { SOURCES } from "../config/sources.js";
 // иконку то в PNG, то в JPEG (TechCrunch, Fast Company…) — приводим всё к PNG,
 // чтобы адрес у всех был одного вида. sharp ставится вместе с Next.js.
 //
-// У части изданий Google знает только иконку 16×16 (Wired, House & Garden): в
-// карточке она размыта. Тогда берём apple-touch-icon с самого сайта и
-// уменьшаем до 64 px. Перекачать отдельные издания: `npm run favicons --
+// Для шапки издания (48 CSS px) сохраняем до 192 px на сторону. Если
+// Google отдаёт маленькую иконку, пробуем apple-touch-icon издателя.
+// Не увеличиваем маленький растр и не заменяем более чёткий локальный файл.
+// Перекачать отдельные издания: `npm run favicons --
 // www.wired.com`. После скачивания — проверить иконку на тёмной теме (см.
 // FAVICON_LIGHT_BACKING в src/config/faviconBacking.ts).
 const DIR = path.join(process.cwd(), "public", "favicons");
 const force = process.argv.includes("--force");
 const only = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 // Иконки, собранные вручную, — --force их не трогает (только явный хост).
-// House & Garden: у сайта есть лишь favicon.ico 16×16, и Google отдаёт его же;
-// иконка 64 px — буква «H» из их логотипа logo-seo.png (1210×442), чёрная на
-// белом, как их фавиконка (28 октября 2026).
-const MANUAL = new Set(["www.houseandgarden.co.uk"]);
-const MIN_SIZE = 32;
-const SIZE = 64;
+// Некоторые знаки взяты из логотипа или вписаны в круг вручную, например
+// буква H из векторного логотипа House & Garden.
+const MANUAL = new Set([
+  "www.houseandgarden.co.uk",
+  "culturedmag.com",
+  "designcollector.net",
+  "time.com",
+  "www.dezeen.com",
+  "www.empireonline.com",
+  "www.eurogamer.net",
+  "www.fastcompany.com",
+  "www.motortrend.com",
+  "www.scientificamerican.com",
+  "www.tvline.com",
+  "www.wired.com",
+]);
+const RETINA_SIZE = 144;
+const SIZE = 192;
 
 async function download(url: string): Promise<Buffer> {
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
@@ -47,13 +60,22 @@ async function main() {
     const file = path.join(DIR, `${host}.png`);
     if (only.length ? !only.includes(host) : (!force || MANUAL.has(host)) && fs.existsSync(file)) continue;
     try {
-      let image = await download(`https://www.google.com/s2/favicons?domain=${host}&sz=${SIZE}`);
-      if (((await sharp(image).metadata()).width ?? 0) < MIN_SIZE) {
-        image = await download(`https://${host}/apple-touch-icon.png`)
-          .then((icon) => sharp(icon).resize(SIZE, SIZE).toBuffer())
-          .catch(() => image);
+      let icon = await loadIcon(`https://www.google.com/s2/favicons?domain=${host}&sz=256`);
+      if (!icon || icon.side < RETINA_SIZE) {
+        const publisher = await loadIcon(`https://${host}/apple-touch-icon.png`);
+        if (publisher && (!icon || publisher.side > icon.side)) icon = publisher;
       }
-      await sharp(image).png().toFile(file);
+      if (!icon) throw new Error("Нет доступной иконки");
+      if (fs.existsSync(file)) {
+        const current = await sharp(file).metadata();
+        if (Math.min(current.width ?? 0, current.height ?? 0) > icon.side) continue;
+      }
+      const side = Math.min(SIZE, icon.side);
+      await sharp(icon.image).resize(side, side, {
+        fit: "contain",
+        withoutEnlargement: true,
+        background: "#00000000",
+      }).png().toFile(file);
       fetched += 1;
     } catch (err) {
       failed += 1;
@@ -61,6 +83,16 @@ async function main() {
     }
   }
   console.log(`Изданий: ${hosts.length}, скачано: ${fetched}, ошибок: ${failed}`);
+}
+
+async function loadIcon(url: string): Promise<{ image: Buffer; side: number } | undefined> {
+  try {
+    const image = await download(url);
+    const { width, height } = await sharp(image).metadata();
+    return width && height ? { image, side: Math.min(width, height) } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 main().catch((err) => {

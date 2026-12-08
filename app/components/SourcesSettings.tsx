@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { SettingsGroup as Group } from "../../src/lib/sourcePrefs";
+import { sourcePath } from "../../src/lib/sourceSlug";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 
 // "Настройки → Источники" — издания по группам с переключателем у каждого
@@ -49,6 +50,7 @@ export default function SourcesSettings({ groups: initialGroups }: { groups: Gro
               key={source.id}
               role="switch"
               label={source.name}
+              labelHref={sourcePath(source.name)}
               checked={source.enabled}
               onClick={() => toggle(source.id, !source.enabled)}
             >
