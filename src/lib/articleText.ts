@@ -61,6 +61,17 @@ export function cleanArticleDom($: CheerioAPI, url: string): void {
     }
   }
   if (host === "fortune.com") cleanFortuneDigest($, url);
+  if (host === "vulture.com") {
+    $('article .related, article .terms-and-policy-wrapper, article [class*="newsletter-flex-text"]').remove();
+    $('article .article-content p:has(a[href*="/promo/"][href*="newsletter"])').filter((_, el) =>
+      /^sign up\b/i.test($(el).text().trim())
+    ).remove();
+  }
+  if (host === "tvline.com") {
+    $("article .news-article .columns-holder > p").filter((_, el) =>
+      /^[^.!?]{1,250}\?\s*(?:Tell us below|Let us know in the comments(?: below)?)[!.]$/i.test($(el).text().trim())
+    ).remove();
+  }
   if (host === "theguardian.com") $('aside[aria-label="newsletter promotion"]').remove();
   if (host === "hyperallergic.com") {
     $("aside.content-cta").remove();

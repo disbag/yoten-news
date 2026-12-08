@@ -128,3 +128,16 @@ test("The New Yorker: журнальная карикатура отделена
     assert.deepEqual(parse(path), [cover, cartoon, illustration]);
   }
 });
+
+test("Vulture: редакционный текст без подписки и рекомендаций", () => {
+  const source = SOURCES.find(s => s.name === "Vulture")!;
+  const html = `<article><div class="article-content">
+    <p>Sign up for <a href="/promo/series-newsletter-sign-up.html">TV Club</a> to read more.</p>
+    <p>${text}</p>
+    <div class="related"><h2>Related stories</h2><p>Unrelated recommendation</p></div>
+    <div class="newsletter-flex-text initially-hidden"><h3>Sign up for the Vulture Daily</h3></div>
+    <p>Final editorial paragraph.</p>
+  </div></article>`;
+  const result = parseArticleHtml(html, source.homepageUrl + "/article/story.html", source.contentSelector);
+  assert.equal(result.excerpt, text.trim() + " Final editorial paragraph.");
+});

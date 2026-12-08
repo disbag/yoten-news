@@ -20,7 +20,7 @@ import {
   type OgTags,
 } from "../lib/ogTags.js";
 import { findAndAssignGroup } from "../lib/grouping.js";
-import { SOURCES } from "../config/sources.js";
+import { SOURCES, type SourceConfig } from "../config/sources.js";
 import { GeminiQuotaExhaustedError } from "../lib/gemini.js";
 import { acquireLock, releaseLock, heartbeat } from "../lib/fetchLock.js";
 import { assignThreads } from "../lib/threads.js";
@@ -187,6 +187,17 @@ function isGif(url: string): boolean {
 function stripFeedFooter(text: string, sourceFooter?: RegExp): string {
   const withoutWordPress = text.replace(/\s*The (?:post|article) .{1,400}? appeared first on .{1,120}?\.?\s*$/i, "");
   return sourceFooter ? withoutWordPress.replace(sourceFooter, "") : withoutWordPress;
+}
+
+function excludesFeedCategory(config: SourceConfig | undefined, categories: unknown[] = []): boolean {
+  const { requiredCategoryPattern, skipCategoryPattern } = config ?? {};
+  if (!requiredCategoryPattern && !skipCategoryPattern) return false;
+  // Рубрика с атрибутом domain приходит из rss-parser объектом с полем _.
+  const names = categories.map(c => typeof c === "string" ? c : (c as { _?: unknown } | null)?._)
+    .filter((name): name is string => typeof name === "string")
+    .map(name => name.trim());
+  if (requiredCategoryPattern && !names.some(name => requiredCategoryPattern.test(name))) return true;
+  return Boolean(skipCategoryPattern && names.some(name => skipCategoryPattern.test(name)));
 }
 
 // Некоторые издания (напр. Telegraph) блокируют запросы node:http/https по
@@ -359,17 +370,14 @@ export async function prepareSource(
     // Ссылка из чужого фида попадает прямо в <a href> карточки, а React 18
     // не блокирует javascript:-ссылки — взломанный фид издания дал бы XSS.
     if (!/^https?:\/\//i.test(item.link)) return reject("invalid_link");
+    if (source.name === "Vulture") item.link = item.link.replace(/^http:\/\/(www\.vulture\.com\/)/i, "https://$1");
     // До проверки "уже обработана": в базе ссылка лежит уже без меток.
     if (sourceConfig?.stripLinkQuery) item.link = item.link.replace(/[?#].*$/, "");
     sample.link = item.link.slice(0, 2048);
     const path = item.link.replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "");
     if (isAd(item.title, item.link) || sourceConfig?.adTitlePattern?.test(item.title) || sourceConfig?.adLinkPattern?.test(path)) return reject("advertising");
     if (sourceConfig?.skipLinkPattern?.test(path) || sourceConfig?.skipTitlePattern?.test(item.title)) return reject("excluded_format");
-    const skipCategory = sourceConfig?.skipCategoryPattern;
-    // Рубрика с атрибутом (<category domain="…">, так у Domino) приходит из
-    // rss-parser объектом { _: "Sponsored Content", $: {…} }, а не строкой.
-    const categoryName = (c: unknown) => (typeof c === "string" ? c : (c as { _?: unknown } | null)?._);
-    if (skipCategory && (item.categories ?? []).some((c) => { const n = categoryName(c); return typeof n === "string" && skipCategory.test(n); })) return reject("excluded_category");
+    if (excludesFeedCategory(sourceConfig, item.categories)) return reject("excluded_category");
     if (LIVE_BLOG_LINK_PATTERN.test(item.link) || DAILY_CARTOON_LINK_PATTERN.test(item.link)) return reject("excluded_format");
     if (!item.isoDate) return reject("invalid_date");
     if (!inFetchWindow(item.isoDate, now, scanHours)) return reject("outside_window");
@@ -1003,7 +1011,7 @@ async function main() {
         const path = new URL(item.link).pathname;
         const excluded = isAd(item.title, item.link) || config?.adTitlePattern?.test(item.title) ||
           config?.adLinkPattern?.test(path) || config?.skipLinkPattern?.test(path) || config?.skipTitlePattern?.test(item.title) ||
-          item.categories?.some(c => config?.skipCategoryPattern?.test(typeof c === "string" ? c : "")) ||
+          excludesFeedCategory(config, item.categories) ||
           LIVE_BLOG_LINK_PATTERN.test(item.link) || DAILY_CARTOON_LINK_PATTERN.test(item.link);
         if (excluded) { await resolveContentRepair(item.link); continue; }
         prepared.repairLinks.push(item.link);

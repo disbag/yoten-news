@@ -73,6 +73,8 @@ export type SourceConfig = {
   // рассылки-дайджесты сразу на несколько тем, оплаченные и партнёрские
   // материалы. Надёжнее заголовка — у таких постов он обычный.
   skipCategoryPattern?: RegExp;
+  // Для общих RSS, где только часть рубрик нужна Yoten.
+  requiredCategoryPattern?: RegExp;
   // Пропускать статьи по адресу (путь без домена и параметров) — когда целый
   // вид материалов издания в ленте не нужен и узнаётся по ссылке.
   skipLinkPattern?: RegExp;
@@ -364,6 +366,7 @@ export const SOURCES: SourceConfig[] = [
     // остальных источников) — с фильтром "только сегодня" будет давать
     // статьи гораздо реже остальных, это нормально. Страница платная (403).
     name: "The Economist",
+    fetchDisabled: true,
     rssUrl: "https://www.economist.com/international/rss.xml",
     homepageUrl: "https://www.economist.com",
   },
@@ -402,6 +405,31 @@ export const SOURCES: SourceConfig[] = [
     rssUrl: "https://variety.com/feed/",
     homepageUrl: "https://variety.com",
     contentSelector: ".vy-cx-page-content",
+  },
+  {
+    name: "TVLine",
+    rssUrl: "https://www.tvline.com/category/news/feed/",
+    homepageUrl: "https://www.tvline.com",
+    contentSelector: "article .news-article .columns-holder > :is(p,h2,h3)",
+    skipCategoryPattern: /^(?:recaps?|reality(?: tv)?|what to watch|sports?)$/i,
+    skipTitlePattern: /^(?:is .{1,80} new tonight|what to watch|.+ see the full list of nominations)\b|\b(?:movie sequel|dead at \d+)\b/i,
+  },
+  {
+    name: "Empire",
+    rssUrl: "https://rss.onebauer.media/api/feed-aggregator?hostname=https://www.empireonline.com",
+    homepageUrl: "https://www.empireonline.com",
+    skipLinkPattern: /^(?!\/tv\/(?:news|reviews)\/)/i,
+    preferFeedContent: true,
+  },
+  {
+    name: "Vulture",
+    rssUrl: "https://feeds.feedburner.com/nymag/vulture",
+    homepageUrl: "https://www.vulture.com",
+    stripLinkQuery: true,
+    contentSelector: "article .article-content :is(p,h2,h3)",
+    requiredCategoryPattern: /^(?:tv|tv (?:news|reviews?|features))$/i,
+    skipCategoryPattern: /^(?:recaps?|tv recaps?|reality(?: tv)?|overnights|celebrity|pregnancy|babies|awards|gold rush)$/i,
+    skipTitlePattern: /\brecap\s*:|^new on\b/i,
   },
   {
     // Не блокирует бота, страница отдаёт чистый текст статьи почти без

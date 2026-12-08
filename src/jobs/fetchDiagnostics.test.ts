@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pool } from "../lib/db.js";
-import { processSource, fetchFeedText } from "./fetchAndProcess.js";
+import { prepareSource, processSource, fetchFeedText } from "./fetchAndProcess.js";
 import { diagnosticFor } from "./sourceDiagnostics.js";
 
 const now = Date.parse("2026-11-02T11:45:00Z");
@@ -77,4 +77,29 @@ test("постоянный HTTP 402 не расходует три повтор�
   t.mock.method(globalThis, "fetch", async () => { requests++; return new Response("Access denied", { status: 402 }); });
   await assert.rejects(fetchFeedText(source.rss_url), /Status code 402/);
   assert.equal(requests, 1);
+});
+
+test("новые источники о сериалах отбирают только подходящие записи RSS", async t => {
+  t.mock.method(Date, "now", () => now);
+  const entry = (url: string, title: string, categories = "") =>
+    `<item><title>${title}</title><link>${url}</link><pubDate>2026-11-02T11:00:00Z</pubDate>${categories}</item>`;
+  const cases = [
+    { name: "TVLine", kept: "https://www.tvline.com/1/series-renewed/",
+      accepted: entry("https://www.tvline.com/1/series-renewed/", "Series Renewed"),
+      excluded: entry("https://www.tvline.com/2/the-voice/", "The Voice Results", "<category>Recaps</category>") },
+    { name: "Empire", kept: "https://www.empireonline.com/tv/reviews/series/",
+      accepted: entry("https://www.empireonline.com/tv/reviews/series/", "Series Review"),
+      excluded: entry("https://www.empireonline.com/movies/news/trailer/", "Movie Trailer") },
+    { name: "Vulture", kept: "https://www.vulture.com/article/series.html",
+      accepted: entry("http://www.vulture.com/article/series.html?utm_source=rss", "New Season", '<category domain="tags"> TV </category>'),
+      excluded: entry("http://www.vulture.com/article/movie.html", "Movie News", "<category>movies</category>") +
+        entry("http://www.vulture.com/article/episode.html", "A Season Revisited", "<category>tv</category><category>tv recaps</category>") },
+  ];
+  for (const { name, kept, accepted, excluded } of cases) {
+    const s = { ...source, name };
+    const d = diagnosticFor(s);
+    const result = await prepareSource(s, response(xml(accepted + excluded)), d, undefined);
+    assert.deepEqual(result.fresh.map(i => i.link), [kept], name);
+    assert.ok(result.observations.filter(o => o.link !== kept).every(o => o.decision.startsWith("excluded_")));
+  }
 });
