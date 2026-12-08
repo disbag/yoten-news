@@ -128,6 +128,9 @@ export default function MobileChrome({
             </nav>
             <div className="divider" />
             <div className="account">
+              <Link href="/sources" onClick={() => setOpen(false)}>
+                Источники
+              </Link>
               <Link href="/settings" onClick={() => setOpen(false)}>
                 Настройки
               </Link>

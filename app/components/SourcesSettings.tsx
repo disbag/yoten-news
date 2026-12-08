@@ -5,7 +5,7 @@ import type { SettingsGroup as Group } from "../../src/lib/sourcePrefs";
 import { sourcePath } from "../../src/lib/sourceSlug";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 
-// "Настройки → Источники" — издания по группам с переключателем у каждого
+// "Источники" — издания по группам с переключателем у каждого
 // (макет DIS-28). Выключенные хранятся в базе под номером браузера, лента их
 // прячет (см. getFeed в src/lib/feed.ts).
 export default function SourcesSettings({ groups: initialGroups }: { groups: Group[] }) {

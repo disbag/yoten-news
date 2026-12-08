@@ -19,6 +19,7 @@ export default function Sidebar({
           <CategoryNav activeCategory={activeCategory} />
         </nav>
         <div className="account">
+          <Link href="/sources">Источники</Link>
           <Link href="/settings">Настройки</Link>
         </div>
       </div>

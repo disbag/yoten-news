@@ -315,6 +315,24 @@ main {
 
 /* Страница издания (DIS-80, макет «Desktop : PageSource»): шапка издания,
    через 30 px линия, через 32 px первая карточка. */
+.sources-directory {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 40px 40px;
+  font-family: var(--font-news), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.sources-directory h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+}
+@media (min-width: 900px) {
+  .sources-directory {
+    padding-inline: 0;
+  }
+}
+
 .source-top {
   padding: 20px 20px 30px;
   border-bottom: 1px solid var(--border);
