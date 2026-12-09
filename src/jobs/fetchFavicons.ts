@@ -37,6 +37,7 @@ const MANUAL = new Set([
   "www.eurogamer.net",
   "www.fastcompany.com",
   "www.motortrend.com",
+  "www.pcgamer.com",
   "www.scientificamerican.com",
   "www.tvline.com",
   "www.wired.com",

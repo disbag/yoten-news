@@ -395,6 +395,33 @@ export const SOURCES: SourceConfig[] = [
     homepageUrl: "https://www.eurogamer.net",
   },
   {
+    name: "PC Gamer",
+    rssUrl: "https://www.pcgamer.com/feeds/articletype/news/",
+    homepageUrl: "https://www.pcgamer.com",
+    preferFeedContent: true,
+    skipCategoryPattern: /^(?:guides?|walkthroughs?)$/i,
+    skipTitlePattern: /^\s*(?:(?:guide|walkthrough)\s*:|how to (?:beat|unlock|complete|solve)\b)/i,
+    skipLinkPattern: /\/(?:guides?|walkthroughs?)\//i,
+  },
+  {
+    name: "Nintendo Life",
+    rssUrl: "https://www.nintendolife.com/feeds/news",
+    homepageUrl: "https://www.nintendolife.com",
+    // Даже Latest News включает ссылки на /guides/.
+    skipLinkPattern: /^(?!\/news\/)/i,
+    skipTitlePattern: /^\s*(?:guide|walkthrough|review|feature|poll|quiz|round up)\s*:/i,
+  },
+  {
+    name: "GamesIndustry.biz",
+    rssUrl: "https://www.gamesindustry.biz/feed/news",
+    homepageUrl: "https://www.gamesindustry.biz",
+  },
+  {
+    name: "Rock Paper Shotgun",
+    rssUrl: "https://www.rockpapershotgun.com/feed/news",
+    homepageUrl: "https://www.rockpapershotgun.com",
+  },
+  {
     // WordPress (PMC), не блокирует бота. В JSON-LD страницы лежит не статья,
     // а обрезанный анонс на 300-400 знаков с "[…]" в конце — общий каскад
     // брал его и до полного текста не доходил: саммари выходили короткими и
