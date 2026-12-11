@@ -71,7 +71,7 @@ export type SummaryBudget = { attempts: number; reasons: string[] };
 export const MAX_SUMMARY_ATTEMPTS = 4;
 export async function checkedSummary(
   generate: (attempt: number, previousReasons: string[]) => Promise<string>,
-  validate: (text: string) => string[],
+  validate: (text: string) => string[] | Promise<string[]>,
   budget: SummaryBudget,
 ): Promise<string> {
   while (budget.attempts < MAX_SUMMARY_ATTEMPTS) {
@@ -79,7 +79,7 @@ export async function checkedSummary(
     let issues: string[];
     try {
       const text = await generate(attempt, budget.reasons);
-      issues = validate(text);
+      issues = await validate(text);
       if (!issues.length) return text;
     } catch (err) {
       if (!(err instanceof InvalidSummaryResponse)) throw err;

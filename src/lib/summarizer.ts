@@ -11,7 +11,7 @@ import {
 } from "./prompt.js";
 import { sleep } from "./http.js";
 import { checkedSummary, looksNonRussian, summaryQualityIssues, MAX_SUMMARY_ATTEMPTS, type SummaryBudget } from "./summaryQuality.js";
-import { checkTranslatedTitle, TITLE_TRANSLATION_RULES, stripExclusiveSuffix, validateTranslatedTitles, parseTranslatedTitles, TITLE_TRANSLATION_PROMPT, type ArticleTitle } from "./titleTranslation.js";
+import { checkTranslatedTitle, TITLE_TRANSLATION_RULES, stripExclusiveSuffix, translatePendingTitles, TITLE_TRANSLATION_PROMPT, type ArticleTitle } from "./titleTranslation.js";
 
 export type SummaryModel = { provider: "gemini" | "groq"; model: string; modelVersion?: string };
 type ReportModel = (model: SummaryModel) => void;
@@ -166,26 +166,18 @@ async function generate(title: string, rawSummary: string, systemPrompt: string,
 
 export type ArticleSummary = { summary: string; more: string | null; category: Category[] | null; titleRu: string | null; model: SummaryModel | null };
 
-export async function translateArticleTitles(titles: readonly ArticleTitle[]): Promise<ArticleTitle[]> {
-  const input = JSON.stringify(titles.map(({ id, title }) => ({ id, title: stripExclusiveSuffix(title) })));
-  const result = await checkedSummary(
-    (attempt, reasons) => {
-      const prompt = attempt > 1 ? `${TITLE_TRANSLATION_PROMPT}\nИсправь ошибки предыдущего ответа: ${reasons.join(", ")}. Проверь JSON, все id и строки перевода.` : TITLE_TRANSLATION_PROMPT;
-      return attempt === MAX_SUMMARY_ATTEMPTS && hasGroqKey()
-        ? summarizeWithGroq("Перевод заголовков", input, prompt)
-        : generate("Перевод заголовков", input, prompt);
-    },
-    (raw) => {
-      const { issues } = validateTranslatedTitles(raw, titles);
-      if (issues.length) console.warn("TITLE_TRANSLATION_REJECTED " + JSON.stringify({
-        ids: titles.map(({ id }) => id), reasons: issues,
-        responseLength: raw.length, responsePreview: raw.slice(0, 1200),
-      }));
-      return issues;
-    },
-    { attempts: 0, reasons: [] },
-  );
-  return parseTranslatedTitles(result, titles)!;
+export async function translateArticleTitles(
+  titles: readonly ArticleTitle[], save: (titles: ArticleTitle[]) => Promise<void>,
+): Promise<void> {
+  await translatePendingTitles(titles, (pending, attempt, reasons) => {
+    const input = JSON.stringify(pending.map(({ id, title }) => ({ id, title: stripExclusiveSuffix(title) })));
+    const prompt = attempt > 1
+      ? `${TITLE_TRANSLATION_PROMPT}\nИсправь ошибки предыдущего ответа: ${reasons.join(", ")}. Верни только id из текущего запроса.`
+      : TITLE_TRANSLATION_PROMPT;
+    return attempt === MAX_SUMMARY_ATTEMPTS && hasGroqKey()
+      ? summarizeWithGroq("Перевод заголовков", input, prompt)
+      : generate("Перевод заголовков", input, prompt);
+  }, save);
 }
 
 // Саммари статьи для ленты — ОДНИМ запросом к модели: для полного текста

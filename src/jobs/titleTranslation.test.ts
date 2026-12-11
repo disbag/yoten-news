@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTranslatedTitles, validateTranslatedTitles } from "../lib/titleTranslation.js";
+import { parseTranslatedTitles, translatePendingTitles, validateTranslatedTitles } from "../lib/titleTranslation.js";
 
 const originals = [{ id: 11, title: "Why does the sky look blue?" }, { id: 12, title: "Minecraft" }];
 
@@ -94,4 +94,31 @@ test("короткие английские заголовки отклоняю�
     const item = { id: 11, title };
     assert.deepEqual(parseTranslatedTitles(JSON.stringify([item]), [item]), [item]);
   }
+});
+
+test("корректный перевод сохраняется сразу, а ошибочный повторяется не больше четырёх раз", async () => {
+  const pitchfork = { id: 64762, title: "Concern and Simplicity Volume 1: Original Recordings, 1981–1986" };
+  const good = { id: 11, title: "Почему небо кажется голубым?" };
+  const sent: number[][] = [];
+  const saved: (typeof good)[] = [];
+  await assert.rejects(translatePendingTitles([pitchfork, originals[0]], async (pending, attempt) => {
+    sent.push(pending.map(({ id }) => id));
+    if (attempt === 1) return JSON.stringify([pitchfork, good]);
+    assert.deepEqual(saved, [good]);
+    return JSON.stringify([pitchfork]);
+  }, async titles => { saved.push(...titles); }), /отклонено после 4 попыток/);
+  assert.deepEqual(sent, [[64762, 11], [64762], [64762], [64762]]);
+  assert.deepEqual(saved, [good]);
+});
+
+test("дублированный id проверяется повторно, уникальный корректный id сохраняется", async () => {
+  const good = { id: 11, title: "Почему небо кажется голубым?" };
+  const saved: number[] = [];
+  await translatePendingTitles(originals, async (pending, attempt) => {
+    if (attempt === 1) return JSON.stringify([good, good, originals[1]]);
+    assert.deepEqual(saved, [12]);
+    assert.deepEqual(pending, [originals[0]]);
+    return JSON.stringify([good]);
+  }, async titles => { saved.push(...titles.map(({ id }) => id)); });
+  assert.deepEqual(saved, [12, 11]);
 });

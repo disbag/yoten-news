@@ -1,6 +1,6 @@
-import { damagedTextIssue, hasForeignLetterInRussianWord, looksBulgarian, looksNonRussian } from "./summaryQuality.js";
+import { checkedSummary, damagedTextIssue, hasForeignLetterInRussianWord, looksBulgarian, looksNonRussian } from "./summaryQuality.js";
 
-export const TITLE_TRANSLATION_RULES = `Переведи исходный заголовок на русский как можно ближе к оригиналу. Сохраняй смысл, вопросительную или утвердительную форму, числа, имена и оговорки. Не пересказывай, не перефразируй, не добавляй факты и пояснения. Названия брендов, игр и произведений сохраняй в оригинале, если общепринятого русского названия нет. Должности и описания роли переводи, даже если рядом стоит название бренда: Lovable chief people officer → директор по персоналу Lovable. Уже русский заголовок оставляй без изменений.
+export const TITLE_TRANSLATION_RULES = `Переведи исходный заголовок на русский как можно ближе к оригиналу. Сохраняй смысл, вопросительную или утвердительную форму, числа, имена и оговорки. Не пересказывай, не перефразируй, не добавляй факты и пояснения. Названия брендов, игр и произведений сохраняй в оригинале, если общепринятого русского названия нет. Должности и описания роли переводи, даже если рядом стоит название бренда: Lovable chief people officer → директор по персоналу Lovable. Переводи описательный подзаголовок и обозначение тома даже рядом с названием произведения: Concern and Simplicity Volume 1: Original Recordings, 1981–1986 → Concern and Simplicity, том 1: оригинальные записи, 1981–1986. Уже русский заголовок оставляй без изменений.
 В заголовках с идиомами сначала определи, кто действует и к кому относится действие. Например, Has the city had enough of its mayor? означает «Горожанам надоел их мэр?». Сохраняй в переводе упомянутых участников, особенно в вопросах и противопоставлениях. Если передан текст статьи, используй его для выбора точного значения термина. Без подтверждения в исходнике сохраняй степень обобщения: Sunday roast может быть воскресным жарким из разного мяса. Перед выдачей проверь написание слов, окончания и согласование.
 Начинай заголовок с заглавной буквы, если он начинается с обычного слова. Сохраняй фирменное написание названий, например iPhone и macOS.`;
 
@@ -72,18 +72,19 @@ export function checkTranslatedTitle(value: unknown, original: string): { title:
 }
 
 export function validateTranslatedTitles(raw: string, originals: readonly ArticleTitle[]): {
-  titles: ArticleTitle[] | null; issues: string[];
+  titles: ArticleTitle[] | null; accepted: ArticleTitle[]; issues: string[];
 } {
   let value: unknown;
   try {
     value = JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*\n([\s\S]*?)\n\x60\x60\x60$/i, "$1"));
   } catch {
-    return { titles: null, issues: ["title_translation:invalid_json"] };
+    return { titles: null, accepted: [], issues: ["title_translation:invalid_json"] };
   }
-  if (!Array.isArray(value)) return { titles: null, issues: ["title_translation:not_array"] };
+  if (!Array.isArray(value)) return { titles: null, accepted: [], issues: ["title_translation:not_array"] };
 
   const expected = new Map(originals.map(({ id, title }) => [id, title]));
   const seen = new Set<number>();
+  const duplicates = new Set<number>();
   const titles: ArticleTitle[] = [];
   const issues: string[] = [];
   if (value.length !== originals.length) issues.push("title_translation:count_mismatch");
@@ -93,20 +94,49 @@ export function validateTranslatedTitles(raw: string, originals: readonly Articl
       continue;
     }
     if (seen.has(item.id)) {
+      duplicates.add(item.id);
       issues.push(`title_translation:duplicate_id:id=${item.id}`);
       continue;
     }
     seen.add(item.id);
     const result = checkTranslatedTitle(item.title, expected.get(item.id)!);
     issues.push(...result.issues.map(issue => `title_translation:id=${item.id}:${issue}`));
-    titles.push({ id: item.id, title: result.title });
+    if (!result.issues.length) titles.push({ id: item.id, title: result.title });
   }
   for (const id of expected.keys()) {
     if (!seen.has(id)) issues.push(`title_translation:missing_id:id=${id}`);
   }
-  return { titles: issues.length ? null : titles, issues };
+  const accepted = titles.filter(({ id }) => !duplicates.has(id));
+  return { titles: issues.length ? null : accepted, accepted, issues };
 }
 
 export function parseTranslatedTitles(raw: string, originals: readonly ArticleTitle[]): ArticleTitle[] | null {
   return validateTranslatedTitles(raw, originals).titles;
+}
+
+
+export async function translatePendingTitles(
+  originals: readonly ArticleTitle[],
+  generate: (pending: readonly ArticleTitle[], attempt: number, reasons: string[]) => Promise<string>,
+  save: (titles: ArticleTitle[]) => Promise<void>,
+): Promise<void> {
+  if (!originals.length) return;
+  let pending = originals;
+  await checkedSummary(
+    (attempt, reasons) => generate(pending, attempt, reasons),
+    async raw => {
+      const { accepted, issues } = validateTranslatedTitles(raw, pending);
+      if (accepted.length) {
+        await save(accepted);
+        const acceptedIds = new Set(accepted.map(({ id }) => id));
+        pending = pending.filter(({ id }) => !acceptedIds.has(id));
+      }
+      if (!pending.length) return [];
+      console.warn("TITLE_TRANSLATION_REJECTED " + JSON.stringify({
+        ids: pending.map(({ id }) => id), reasons: issues, responseLength: raw.length,
+      }));
+      return issues;
+    },
+    { attempts: 0, reasons: [] },
+  );
 }
