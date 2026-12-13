@@ -246,11 +246,11 @@ export async function fetchFeedText(rssUrl: string, attempts = 3, userAgent = BR
 const FEED_CONCURRENCY = 8;
 export async function fetchSourceFeed(source: { name: string; rss_url: string }): Promise<FeedResponse> {
   const config = SOURCES.find(s => s.name === source.name);
-  if (!config || (!config.primaryFeedUrl && !config.fallbackAtomUrl && !config.fallbackNewsSitemapUrl) || source.rss_url !== config.rssUrl) {
+  if (!config || (!config.primaryFeedUrl && !config.fallbackRssUrl && !config.fallbackAtomUrl && !config.fallbackNewsSitemapUrl) || source.rss_url !== config.rssUrl) {
     return fetchFeedText(source.rss_url, undefined, config?.feedUserAgent);
   }
   const primaryUrl = config.primaryFeedUrl ?? source.rss_url;
-  const fallbackUrl = config.fallbackAtomUrl ?? config.fallbackNewsSitemapUrl ?? source.rss_url;
+  const fallbackUrl = config.fallbackRssUrl ?? config.fallbackAtomUrl ?? config.fallbackNewsSitemapUrl ?? source.rss_url;
   let primaryError: string;
   try {
     // Две сетевые попытки основного канала, одна резервного — максимум

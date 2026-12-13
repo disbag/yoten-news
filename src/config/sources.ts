@@ -29,6 +29,7 @@ export type SourceConfig = {
   primaryFeedUrl?: string;
   // Резерв того же издателя. Atom передаёт полный текст в <content>.
   fallbackAtomUrl?: string;
+  fallbackRssUrl?: string;
   // Официальная карта новостей издателя, если обычный RSS недоступен.
   fallbackNewsSitemapUrl?: string;
   contentSelector?: string;
@@ -276,6 +277,7 @@ export const SOURCES: SourceConfig[] = [
     // игр с реальными деталями.
     name: "IGN",
     rssUrl: "https://feeds.ign.com/ign/all",
+    fallbackRssUrl: "https://feeds.feedburner.com/ign/all",
     homepageUrl: "https://www.ign.com",
     // "…-deal-september-2026", "best-deals-for-…", "…-sale-…",
     // "…-new-low-price-at-amazon". Проверено на неделе статей: ни одной

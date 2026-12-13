@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pool } from "../lib/db.js";
-import { prepareSource, processSource, fetchFeedText } from "./fetchAndProcess.js";
+import { prepareSource, processSource, fetchFeedText, fetchSourceFeed } from "./fetchAndProcess.js";
 import { diagnosticFor } from "./sourceDiagnostics.js";
 
 const now = Date.parse("2026-11-02T11:45:00Z");
@@ -101,5 +101,29 @@ test("новые источники о сериалах отбирают тол�
     const result = await prepareSource(s, response(xml(accepted + excluded)), d, undefined);
     assert.deepEqual(result.fresh.map(i => i.link), [kept], name);
     assert.ok(result.observations.filter(o => o.link !== kept).every(o => o.decision.startsWith("excluded_")));
+  }
+});
+
+test("IGN использует резервный RSS после HTTP 403, HTML или пустой ленты", async t => {
+  t.mock.method(Date, "now", () => now);
+  const ign = { id: 97, name: "IGN", rss_url: "https://feeds.ign.com/ign/all" };
+  const fallback = "https://feeds.feedburner.com/ign/all";
+  const article = item("2026-11-02T11:00:00Z").replace("</item>", "<content:encoded>Article body from IGN</content:encoded></item>");
+  for (const broken of [new Response("", { status: 403 }), new Response("<html>Client Challenge</html>"), new Response(xml(""))]) {
+    const calls: string[] = [];
+    const mock = t.mock.method(globalThis, "fetch", async (url: string) => {
+      calls.push(url);
+      return url === ign.rss_url ? broken : new Response(xml(article));
+    });
+    try {
+      const feed = await fetchSourceFeed(ign);
+      assert.deepEqual(calls, [ign.rss_url, fallback]);
+      assert.equal(feed.fetchedUrl, fallback);
+      assert.ok(feed.primaryFeedError);
+      assert.equal(feed.atomFallback, false);
+      const d = diagnosticFor(ign);
+      const { fresh } = await prepareSource(ign, Promise.resolve(feed), d, undefined);
+      assert.equal(fresh[0]["content:encoded"], "Article body from IGN");
+    } finally { mock.mock.restore(); }
   }
 });
