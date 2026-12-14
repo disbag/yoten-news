@@ -3,6 +3,8 @@ import Parser from "rss-parser";
 import { SOURCES } from "../config/sources.js";
 import { describeContext } from "../lib/contentQuality.js";
 import { fetchOgTags } from "../lib/ogTags.js";
+import { BROWSER_USER_AGENT } from "../lib/http.js";
+import { canonicalAbduzeedoLink, cmsFeedArticle } from "../lib/feedArticle.js";
 import { fetchFeedText } from "./fetchAndProcess.js";
 
 // Одни и те же ссылки позволяют сравнить ответы рабочей среды с замером аудита.
@@ -50,10 +52,69 @@ const pages = await Promise.all(GUARDIAN_ARTICLES.map(async path => {
   }
 }));
 
-const report = { checkedAt: new Date().toISOString(), azure: feeds, guardian: pages };
+const blogUrl = new URL("https://cms.abduzeedo.com/jsonapi/node/blog");
+blogUrl.search = new URLSearchParams({
+  sort: "-created",
+  "filter[created][operator]": ">=",
+  "filter[created][value]": String(Math.floor(Date.now() / 1000) - 72 * 3600),
+  "fields[node--blog]": "title,created,path,body,field_image",
+  "fields[file--file]": "uri",
+  include: "field_image",
+}).toString();
+
+async function probeAbduzeedo() {
+  let status: number | undefined;
+  let contentType: string | null = null;
+  try {
+    const response = await fetch(blogUrl, {
+      headers: { Accept: "application/vnd.api+json", "User-Agent": BROWSER_USER_AGENT },
+      signal: AbortSignal.timeout(15_000),
+    });
+    status = response.status;
+    contentType = response.headers.get("content-type");
+    if (!response.ok) throw new Error(`HTTP ${status}`);
+    const payload = await response.json() as {
+      data: {
+        attributes: { title?: string; created?: string; path?: { alias?: string }; body?: { processed?: string } };
+        relationships?: { field_image?: { data?: { id: string } } };
+      }[];
+      included?: { id: string; attributes: { uri?: { url?: string } } }[];
+    };
+    const covers = new Set((payload.included ?? [])
+      .filter(file => file.attributes.uri?.url?.startsWith("/sites/default/files/"))
+      .map(file => file.id));
+    const links = new Set<string>();
+    let withText = 0, withCover = 0, withGallery = 0;
+    for (const { attributes, relationships } of payload.data) {
+      const alias = attributes.path?.alias;
+      if (!alias?.startsWith("/") || alias.startsWith("//") || !attributes.title?.trim() ||
+          !Number.isFinite(Date.parse(attributes.created ?? ""))) continue;
+      const link = canonicalAbduzeedoLink(new URL(alias, blogUrl).href);
+      if (links.has(link)) continue;
+      links.add(link);
+      const html = attributes.body?.processed;
+      const article = cmsFeedArticle(html && `<div class="field--name-body">${html}</div>`, link);
+      if (article?.excerpt) withText++;
+      const cover = relationships?.field_image?.data?.id;
+      if (cover && covers.has(cover)) withCover++;
+      if ((article?.gallery?.length ?? 0) > 1) withGallery++;
+    }
+    return { status, contentType, records: payload.data.length, dated: links.size, withText, withCover, withGallery };
+  } catch (error) {
+    return { status, contentType, error: (error as Error).message };
+  }
+}
+
+const abduzeedo = await probeAbduzeedo();
+const report = { checkedAt: new Date().toISOString(), azure: feeds, guardian: pages, abduzeedo };
 console.log(JSON.stringify(report, null, 2));
 if (process.env.GITHUB_STEP_SUMMARY) {
   const body = [
+    "## Abduzeedo",
+    "error" in abduzeedo
+      ? `JSON:API — ${abduzeedo.error}`
+      : `JSON:API — HTTP ${abduzeedo.status}, записей ${abduzeedo.records}, с датой ${abduzeedo.dated}, с текстом ${abduzeedo.withText}, с обложкой ${abduzeedo.withCover}, с галереей ${abduzeedo.withGallery}.`,
+    "",
     "## Azure",
     ...feeds.map(feed => `- [${feed.kind}](${feed.url}): ${feed.status ?? "HTTP —"}, ${feed.error ? "ошибка загрузки или разбора" : `${feed.items} записей`}`),
     "",
