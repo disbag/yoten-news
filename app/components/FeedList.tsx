@@ -105,7 +105,8 @@ export default function FeedList({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const topInset = source ? 0 : TABS_HEIGHT;
+  // Вызывается при сохранении позиции, когда режим запуска уже известен.
+  const topInset = () => source || document.documentElement.hasAttribute("data-webapp") ? 0 : TABS_HEIGHT;
   const scope = category ?? "all";
   const positionKey = `yoten:pos:${scope}`;
   const seenKey = `yoten:seen:${scope}`;
@@ -237,7 +238,7 @@ export default function FeedList({
     const idle = !touching.current && Date.now() - lastScrollAt.current >= IDLE_MS;
     if (!browserAnchors && !idle) return scheduleIdle();
     pendingNewer.current = null;
-    const anchor = cards().find((el) => el.getBoundingClientRect().bottom > topInset);
+    const anchor = cards().find((el) => el.getBoundingClientRect().bottom > topInset());
     anchorSnapshot.current = anchor
       ? { id: anchor.dataset.clusterId!, viewTop: anchor.getBoundingClientRect().top }
       : null;
@@ -297,7 +298,7 @@ export default function FeedList({
     if (!live || replacing.current) return;
     const atTop = !hasNewerRef.current && window.scrollY < 50;
     if (atTop && topLoadedAt.current && topLoadedAt.current > seenAt.current) markSeen(topLoadedAt.current);
-    const top = atTop ? undefined : cards().find((el) => el.getBoundingClientRect().bottom > topInset);
+    const top = atTop ? undefined : cards().find((el) => el.getBoundingClientRect().bottom > topInset());
     const cookie = `${positionCookieName(category)}=`;
     try {
       if (!top) {
@@ -537,7 +538,7 @@ export default function FeedList({
           display: flex;
           justify-content: center;
         }
-        .new-anchor.below-tabs {
+        :global(html:not([data-webapp])) .new-anchor.below-tabs {
           top: calc(var(--chrome-offset, 0px) + 52px);
         }
         .new-toast {

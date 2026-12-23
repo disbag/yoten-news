@@ -11,14 +11,14 @@ export default async function SourcesPage() {
   const groups = await getSettingsGroups(await getViewerId());
 
   return (
-    <div className="shell">
+    <div className="shell directory-screen">
       <div className="mobile-only">
         <MobileChrome activeCategory="none" />
       </div>
       <div className="desktop-only">
         <Sidebar activeCategory="none" />
       </div>
-      <main className="sources-directory">
+      <main className="sources-directory app-directory">
         <h1>Источники</h1>
         <SourcesSettings groups={groups} />
       </main>

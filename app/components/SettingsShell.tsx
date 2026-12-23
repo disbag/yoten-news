@@ -23,7 +23,7 @@ export default function SettingsShell({ children }: { children: ReactNode }) {
   ));
 
   return (
-    <div className="shell">
+    <div className="shell directory-screen">
       <div className="mobile-only">
         <div className="mobile-header">
           <Link href="/" aria-label="Назад" className="icon">
@@ -56,7 +56,13 @@ export default function SettingsShell({ children }: { children: ReactNode }) {
         </aside>
       </div>
 
-      <main>
+      <main className="app-directory">
+        <h1 className="app-heading">Настройки</h1>
+        <nav className="app-segments" aria-label="Раздел настроек">
+          {sections.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{label}</Link>
+          ))}
+        </nav>
         <div className="body">{children}</div>
       </main>
 

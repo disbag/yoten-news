@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Lora, Onest } from "next/font/google";
 import "./globals.css";
+import WebAppTabs from "./components/WebAppTabs";
 import { DISPLAY_INIT_SCRIPT, THEME_COLORS } from "./components/theme";
 
 // Lora — тёплая книжная антиква с поддержкой кириллицы, в духе редакторских
@@ -49,6 +50,14 @@ export const viewport: Viewport = {
   ],
 };
 
+// До первой отрисовки, чтобы в установленном приложении не мигало меню Safari.
+const WEBAPP_INIT = `(() => {
+  const mode = matchMedia("(display-mode: standalone)");
+  const sync = () => document.documentElement.toggleAttribute("data-webapp", mode.matches || !!navigator.standalone);
+  sync();
+  mode.addEventListener?.("change", sync);
+})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // suppressHydrationWarning — скрипт темы ставит data-theme на <html> до
@@ -58,9 +67,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Тема и размер текста из браузера — до первой отрисовки, иначе
             тёмная тема мигала бы светлой, а текст прыгал бы по размеру при
             каждой загрузке (см. app/components/theme.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: WEBAPP_INIT }} />
         <script dangerouslySetInnerHTML={{ __html: DISPLAY_INIT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <WebAppTabs />
+      </body>
     </html>
   );
 }

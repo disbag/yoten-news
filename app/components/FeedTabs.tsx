@@ -34,6 +34,9 @@ export default function FeedTabs({
       </Link>
 
       <style jsx>{`
+        :global(html[data-webapp]) .tabs {
+          display: none;
+        }
         .tabs {
           display: flex;
           align-items: stretch;

@@ -34,7 +34,7 @@ export default function MobileChrome({
       const h = header.offsetHeight;
       // Шапка уехала — вкладки встают под статус-бар, а не под него (у
       // открытого с экрана «Домой» Yoten страница идёт до самого верха).
-      root.setProperty("--chrome-offset", desktop.matches ? "0px" : nextHidden ? "env(safe-area-inset-top, 0px)" : `${h}px`);
+      root.setProperty("--chrome-offset", desktop.matches && !header.offsetHeight ? "0px" : nextHidden ? "env(safe-area-inset-top, 0px)" : `${h}px`);
     };
     const measure = () => {
       setHeight(header.offsetHeight);
@@ -178,6 +178,9 @@ export default function MobileChrome({
           cursor: pointer;
           width: 24px;
           height: 24px;
+        }
+        :global(html[data-webapp]) .top .icon-button {
+          visibility: hidden;
         }
         .spacer {
           width: 24px;

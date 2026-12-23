@@ -7,13 +7,16 @@ import { CATEGORIES } from "../../src/config/categories";
 export default function CategoryNav({
   activeCategory,
   onNavigate,
+  Icon,
 }: {
   activeCategory?: string;
+  Icon?: React.ComponentType<{ id: string }>;
   onNavigate?: () => void;
 }) {
   return (
     <>
       <Link href="/" className={!activeCategory ? "active" : undefined} onClick={onNavigate}>
+        {Icon && <Icon id="all" />}
         Все
       </Link>
       {CATEGORIES.map((c) => (
@@ -23,6 +26,7 @@ export default function CategoryNav({
           className={activeCategory === c.id ? "active" : undefined}
           onClick={onNavigate}
         >
+          {Icon && <Icon id={c.id} />}
           {c.label}
         </Link>
       ))}

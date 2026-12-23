@@ -1,5 +1,8 @@
 "use client";
 
+import PublisherList from "./PublisherList";
+import CategoryIcon from "./CategoryIcon";
+import CategoryNav from "./CategoryNav";
 import { useState } from "react";
 import type { SettingsGroup as Group } from "../../src/lib/sourcePrefs";
 import { sourcePath } from "../../src/lib/sourceSlug";
@@ -9,6 +12,7 @@ import { SettingsGroup, SettingsRow } from "./SettingsRows";
 // (макет DIS-28). Выключенные хранятся в базе под номером браузера, лента их
 // прячет (см. getFeed в src/lib/feed.ts).
 export default function SourcesSettings({ groups: initialGroups }: { groups: Group[] }) {
+  const [showSources, setShowSources] = useState(false);
   const [groups, setGroups] = useState(initialGroups);
   const [error, setError] = useState(false);
 
@@ -40,32 +44,45 @@ export default function SourcesSettings({ groups: initialGroups }: { groups: Gro
 
   return (
     <>
-      {/* Аккаунтов нет (DIS-65): всё привязано к куке этого браузера. */}
-      <p className="note">Прочитанное и настройки хранятся в этом браузере.</p>
-      {error && <p className="error">Не удалось сохранить — попробуйте ещё раз</p>}
-      {groups.map((group) => (
-        <SettingsGroup key={group.label} title={group.label}>
-          {group.sources.map((source) => (
-            <SettingsRow
-              key={source.id}
-              role="switch"
-              label={source.name}
-              labelHref={sourcePath(source.name)}
-              checked={source.enabled}
-              onClick={() => toggle(source.id, !source.enabled)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- статичный локальный SVG из макета */}
-              <img
-                src={source.enabled ? "/toggle-on.svg" : "/toggle-off.svg"}
-                alt=""
-                width={24}
-                height={24}
-                className="toggle theme-invert-toggle"
-              />
-            </SettingsRow>
+      <div className="app-segments" role="group" aria-label="Раздел источников">
+        <button type="button" aria-pressed={!showSources} onClick={() => setShowSources(false)}>Категории</button>
+        <button type="button" aria-pressed={showSources} onClick={() => setShowSources(true)}>Источники</button>
+      </div>
+      <nav className="app-topics" aria-label="Категории новостей" hidden={showSources}>
+        <CategoryNav Icon={CategoryIcon} activeCategory="none" />
+      </nav>
+      {error && <p role="alert" className="error">Не удалось сохранить — попробуйте ещё раз</p>}
+      {showSources ? (
+        <PublisherList groups={groups} toggle={toggle} />
+      ) : (
+        <>
+          {/* Аккаунтов нет (DIS-65): всё привязано к куке этого браузера. */}
+          <p className="note">Прочитанное и настройки хранятся в этом браузере.</p>
+          {groups.map((group) => (
+            <SettingsGroup key={group.label} title={group.label}>
+              {group.sources.map((source) => (
+                <SettingsRow
+                  key={source.id}
+                  role="switch"
+                  label={source.name}
+                  labelHref={sourcePath(source.name)}
+                  checked={source.enabled}
+                  onClick={() => toggle(source.id, !source.enabled)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- статичный локальный SVG из макета */}
+                  <img
+                    src={source.enabled ? "/toggle-on.svg" : "/toggle-off.svg"}
+                    alt=""
+                    width={24}
+                    height={24}
+                    className="toggle theme-invert-toggle"
+                  />
+                </SettingsRow>
+              ))}
+            </SettingsGroup>
           ))}
-        </SettingsGroup>
-      ))}
+        </>
+      )}
       <style jsx>{`
         .note {
           margin: 0;

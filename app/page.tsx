@@ -38,7 +38,7 @@ export default async function HomePage(props: { searchParams: Promise<{ category
   const rows = restored ? restoredRows : await getFeed(filter);
 
   return (
-    <div className="shell">
+    <div className="shell home-screen">
       <div className="mobile-only">
         <MobileChrome activeCategory={category} />
       </div>

@@ -9,7 +9,7 @@ export function SettingsGroup({ title, children, role }: { title: string; childr
   return (
     <section className="group" role={role} aria-label={role ? title : undefined}>
       <h2>{title}</h2>
-      {children}
+      <div className="settings-items">{children}</div>
       <style jsx>{`
         .group {
           display: flex;

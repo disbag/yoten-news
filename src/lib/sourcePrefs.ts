@@ -1,9 +1,10 @@
 import { pool } from "./db.js";
 import type { PoolClient } from "pg";
+import { SOURCE_DESCRIPTIONS } from "../config/sourceDescriptions.js";
 import { SOURCES } from "../config/sources.js";
 import { SOURCE_GROUPS, OTHER_SOURCES_LABEL } from "../config/sourceGroups.js";
 
-export type SettingsSource = { id: number; name: string; enabled: boolean };
+export type SettingsSource = { id: number; name: string; enabled: boolean; homepage?: string; description?: string };
 export type SettingsGroup = { label: string; sources: SettingsSource[] };
 
 // Все издания, разложенные по группам страницы настроек (см.
@@ -23,7 +24,10 @@ export async function getSettingsGroups(userId: number | null): Promise<Settings
      ORDER BY s.name`,
     [userId, SOURCES.filter(source => source.fetchDisabled).map(source => source.name)]
   );
-  const byName = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, enabled: !r.hidden }]));
+  const homepages = new Map(SOURCES.map(s => [s.name, s.homepageUrl]));
+  const byName = new Map(rows.map(({ id, name, hidden }) => [name, {
+    id, name, enabled: !hidden, homepage: homepages.get(name), description: SOURCE_DESCRIPTIONS[name],
+  }]));
 
   const groups: SettingsGroup[] = SOURCE_GROUPS.map((group) => ({
     label: group.label,
