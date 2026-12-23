@@ -19,7 +19,6 @@ export default async function SourcesPage() {
         <Sidebar activeCategory="none" />
       </div>
       <main className="sources-directory app-directory">
-        <h1>Источники</h1>
         <SourcesSettings groups={groups} />
       </main>
     </div>

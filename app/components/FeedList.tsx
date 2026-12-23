@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import type { FeedItem } from "../../src/lib/feed";
 import { FEED_PAGE_SIZE, positionCookieName } from "../../src/lib/feedPosition";
 import FeedCard from "./FeedCard";
-import FeedTabs from "./FeedTabs";
 
 // Подгружаем следующие карточки, когда до края загруженного остаётся столько.
 const EDGE_CARDS = 3;
@@ -14,14 +13,12 @@ const POLL_MS = 60_000;
 // Пауза в прокрутке, после которой она считается законченной.
 const IDLE_MS = 150;
 const POSITION_MAX_AGE = 60 * 60 * 24 * 30;
-// Высота липких вкладок (см. FeedTabs.tsx): карточка под ними не видна.
-const TABS_HEIGHT = 40;
 
 // Ответы сервера (по их loadedAt), из которых лента уже собиралась, — см.
 // проверку на устаревшую копию в FeedList.
 const usedPayloads = new Set<string>();
 
-type Page = { items: FeedItem[]; hasMore: boolean; now: string; unreadCount?: number };
+type Page = { items: FeedItem[]; hasMore: boolean; now: string };
 type Cursor = { cursor: string | null; clusterId: number; cursorId?: number };
 
 function newLabel(count: number): string {
@@ -53,7 +50,6 @@ export default function FeedList({
   loadedAt,
   category,
   tab,
-  initialUnreadCount,
   source,
 }: {
   initialItems: FeedItem[];
@@ -65,7 +61,6 @@ export default function FeedList({
   category?: string;
   // "Прочитанные" — простой список: без запоминания места и без плашки.
   tab: "new" | "read";
-  initialUnreadCount: number;
   // Страница издания (DIS-80, slug из src/lib/sourceSlug.ts): все его
   // карточки подряд — без вкладок, плашки "N Новых" и запоминания места.
   source?: string;
@@ -102,11 +97,8 @@ export default function FeedList({
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [hasNewer, setHasNewer] = useState(restored && live);
   const [newCount, setNewCount] = useState(0);
-  const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Вызывается при сохранении позиции, когда режим запуска уже известен.
-  const topInset = () => source || document.documentElement.hasAttribute("data-webapp") ? 0 : TABS_HEIGHT;
   const scope = category ?? "all";
   const positionKey = `yoten:pos:${scope}`;
   const seenKey = `yoten:seen:${scope}`;
@@ -238,7 +230,7 @@ export default function FeedList({
     const idle = !touching.current && Date.now() - lastScrollAt.current >= IDLE_MS;
     if (!browserAnchors && !idle) return scheduleIdle();
     pendingNewer.current = null;
-    const anchor = cards().find((el) => el.getBoundingClientRect().bottom > topInset());
+    const anchor = cards().find((el) => el.getBoundingClientRect().bottom > 0);
     anchorSnapshot.current = anchor
       ? { id: anchor.dataset.clusterId!, viewTop: anchor.getBoundingClientRect().top }
       : null;
@@ -275,7 +267,6 @@ export default function FeedList({
       setHasNewer(false);
       topLoadedAt.current = page.now;
       markSeen(page.now);
-      if (page.unreadCount !== undefined) setUnreadCount(page.unreadCount);
     } catch {
     } finally {
       replacing.current = false;
@@ -298,7 +289,7 @@ export default function FeedList({
     if (!live || replacing.current) return;
     const atTop = !hasNewerRef.current && window.scrollY < 50;
     if (atTop && topLoadedAt.current && topLoadedAt.current > seenAt.current) markSeen(topLoadedAt.current);
-    const top = atTop ? undefined : cards().find((el) => el.getBoundingClientRect().bottom > topInset());
+    const top = atTop ? undefined : cards().find((el) => el.getBoundingClientRect().bottom > 0);
     const cookie = `${positionCookieName(category)}=`;
     try {
       if (!top) {
@@ -458,10 +449,9 @@ export default function FeedList({
 
   return (
     <>
-      {!source && <FeedTabs tab={tab} category={category} unreadCount={unreadCount} />}
 
       {newCount > 0 && (
-        <div className="new-anchor below-tabs">
+        <div className="new-anchor">
           <button type="button" className="new-toast" onClick={showNew}>
             {newLabel(newCount)}
           </button>
@@ -474,7 +464,6 @@ export default function FeedList({
             key={item.clusterId}
             item={item}
             trackReads
-            onRead={live ? () => setUnreadCount((count) => Math.max(0, count - 1)) : undefined}
           />
         ))}
       </div>
@@ -537,9 +526,6 @@ export default function FeedList({
           z-index: 20;
           display: flex;
           justify-content: center;
-        }
-        :global(html:not([data-webapp])) .new-anchor.below-tabs {
-          top: calc(var(--chrome-offset, 0px) + 52px);
         }
         .new-toast {
           height: 32px;

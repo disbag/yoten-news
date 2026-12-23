@@ -362,7 +362,7 @@ main {
   display: none;
 }
 html[data-webapp] {
-  --tabs-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --tabs-bottom: max(8px, env(safe-area-inset-bottom, 0px) - 6px);
   scroll-padding-bottom: calc(80px + var(--tabs-bottom));
 }
 html[data-webapp] main {
@@ -462,9 +462,20 @@ html[data-webapp] .directory-screen {
 html[data-webapp] .app-directory {
   display: flex;
   flex-direction: column;
-  padding: env(safe-area-inset-top, 0px) 0 104px;
+  padding: 0 0 104px;
   gap: 0;
   font: 400 17px/22px -apple-system, system-ui, sans-serif;
+}
+.directory-header {
+  display: contents;
+}
+html[data-webapp] .directory-header {
+  display: flow-root;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--card);
 }
 html[data-webapp] .app-directory h1 {
   display: block;
@@ -496,13 +507,14 @@ html[data-webapp] .app-segments :is([aria-pressed="true"], [aria-current]) {
   border-color: light-dark(#d5d5d5, #505054);
   font-weight: 500;
 }
-html[data-webapp] .app-topics:not([hidden]) ~ *:not(style) {
-  display: none;
-}
 html[data-webapp] .app-topics:not([hidden]) {
   display: flex;
   flex-direction: column;
   padding-inline: 16px;
+}
+/* До гидратации не показываем браузерный список в установленном приложении. */
+html[data-webapp] .sources-directory > :is(.note, .group) {
+  display: none;
 }
 html[data-webapp] .sources-directory .error {
   padding: 12px;

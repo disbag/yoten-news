@@ -40,15 +40,12 @@ const READ_AFTER_MS = 1500;
 export default function FeedCard({
   item,
   trackReads,
-  onRead,
   standalone = false,
 }: {
   item: FeedItem;
   // false на странице поста: прочитанное там не отмечается и не показывается
   // (ни точки "новое", ни приглушённого текста).
   trackReads: boolean;
-  // Карточка только что стала прочитанной — для счётчика вкладки "Новые".
-  onRead?: () => void;
   // Страница одного поста (app/post/[id]): карточка сразу раскрыта.
   standalone?: boolean;
 }) {
@@ -127,7 +124,6 @@ export default function FeedCard({
 
   function markRead() {
     setIsRead(true);
-    onRead?.();
     // Fire-and-forget: ошибка сети не должна мешать ленте — в худшем случае
     // статья снова придёт непрочитанной при следующей загрузке.
     // У треда прочитанным становится весь тред — все его карточки.

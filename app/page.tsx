@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getFeed, getUnreadCount } from "../src/lib/feed";
+import { getFeed } from "../src/lib/feed";
 import { getViewerId } from "../src/lib/viewer";
 import { CATEGORIES } from "../src/config/categories";
 import { FEED_PAGE_SIZE, positionCookieName } from "../src/lib/feedPosition";
@@ -30,10 +30,7 @@ export default async function HomePage(props: { searchParams: Promise<{ category
   // с запомненной. Если запомненной карточки больше нет в базе (давно не
   // заходил) или ниже неё всё прочитано — обычный верх ленты.
   const savedId = tab === "new" ? Number((await cookies()).get(positionCookieName(category))?.value) : 0;
-  const [restoredRows, unreadCount] = await Promise.all([
-    savedId > 0 ? getFeed({ ...filter, fromClusterId: savedId }) : [],
-    getUnreadCount(userId, category),
-  ]);
+  const restoredRows = savedId > 0 ? await getFeed({ ...filter, fromClusterId: savedId }) : [];
   const restored = restoredRows.length > 0;
   const rows = restored ? restoredRows : await getFeed(filter);
 
@@ -59,7 +56,6 @@ export default async function HomePage(props: { searchParams: Promise<{ category
           loadedAt={loadedAt}
           category={category}
           tab={tab}
-          initialUnreadCount={unreadCount}
         />
       </main>
     </div>

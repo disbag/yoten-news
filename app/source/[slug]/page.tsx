@@ -50,7 +50,6 @@ export default async function SourcePage(props: { params: Promise<{ slug: string
           restored={false}
           loadedAt={loadedAt}
           tab="new"
-          initialUnreadCount={0}
           source={slug}
         />
       </main>

@@ -3,7 +3,7 @@
 import PublisherList from "./PublisherList";
 import CategoryIcon from "./CategoryIcon";
 import CategoryNav from "./CategoryNav";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SettingsGroup as Group } from "../../src/lib/sourcePrefs";
 import { sourcePath } from "../../src/lib/sourceSlug";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
@@ -12,7 +12,22 @@ import { SettingsGroup, SettingsRow } from "./SettingsRows";
 // (макет DIS-28). Выключенные хранятся в базе под номером браузера, лента их
 // прячет (см. getFeed в src/lib/feed.ts).
 export default function SourcesSettings({ groups: initialGroups }: { groups: Group[] }) {
-  const [showSources, setShowSources] = useState(false);
+  const [webApp, setWebApp] = useState(false);
+  const [showSources, setShowSources] = useState(true);
+  useEffect(() => {
+    const mode = window.matchMedia("(display-mode: standalone)");
+    const sync = () => setWebApp(document.documentElement.hasAttribute("data-webapp"));
+    sync();
+    mode.addEventListener("change", sync);
+    return () => mode.removeEventListener("change", sync);
+  }, []);
+
+  function selectTab(sources: boolean) {
+    if (showSources === sources) return;
+    setShowSources(sources);
+    window.scrollTo(0, 0);
+  }
+
   const [groups, setGroups] = useState(initialGroups);
   const [error, setError] = useState(false);
 
@@ -44,16 +59,22 @@ export default function SourcesSettings({ groups: initialGroups }: { groups: Gro
 
   return (
     <>
-      <div className="app-segments" role="group" aria-label="Раздел источников">
-        <button type="button" aria-pressed={!showSources} onClick={() => setShowSources(false)}>Категории</button>
-        <button type="button" aria-pressed={showSources} onClick={() => setShowSources(true)}>Источники</button>
-      </div>
-      <nav className="app-topics" aria-label="Категории новостей" hidden={showSources}>
-        <CategoryNav Icon={CategoryIcon} activeCategory="none" />
-      </nav>
+      <header className="directory-header">
+        <h1>Источники</h1>
+        <div className="app-segments" role="group" aria-label="Раздел источников">
+          <button type="button" aria-pressed={showSources} onClick={() => selectTab(true)}>Источники</button>
+          <button type="button" aria-pressed={!showSources} onClick={() => selectTab(false)}>Категории</button>
+        </div>
+      </header>
       {error && <p role="alert" className="error">Не удалось сохранить — попробуйте ещё раз</p>}
-      {showSources ? (
-        <PublisherList groups={groups} toggle={toggle} />
+      {webApp ? (
+        showSources ? (
+          <PublisherList groups={groups} toggle={toggle} />
+        ) : (
+          <nav className="app-topics" aria-label="Категории новостей">
+            <CategoryNav Icon={CategoryIcon} activeCategory="none" />
+          </nav>
+        )
       ) : (
         <>
           {/* Аккаунтов нет (DIS-65): всё привязано к куке этого браузера. */}

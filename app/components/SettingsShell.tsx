@@ -57,12 +57,14 @@ export default function SettingsShell({ children }: { children: ReactNode }) {
       </div>
 
       <main className="app-directory">
-        <h1 className="app-heading">Настройки</h1>
-        <nav className="app-segments" aria-label="Раздел настроек">
-          {sections.map(({ href, label }) => (
-            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{label}</Link>
-          ))}
-        </nav>
+        <header className="directory-header">
+          <h1 className="app-heading">Настройки</h1>
+          <nav className="app-segments" aria-label="Раздел настроек">
+            {sections.map(({ href, label }) => (
+              <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{label}</Link>
+            ))}
+          </nav>
+        </header>
         <div className="body">{children}</div>
       </main>
 

@@ -11,9 +11,9 @@ export default function MobileChrome({
 }) {
   const [open, setOpen] = useState(false);
   // Шапка закреплена сверху (DIS-80): при прокрутке вниз уезжает, при
-  // прокрутке вверх возвращается вместе с вкладками. Её видимая высота —
-  // в --chrome-offset: под ней прилипают вкладки и плашка "N Новых"
-  // (FeedTabs.tsx, FeedList.tsx). Сама шапка fixed, место в потоке держит
+  // прокрутке вверх возвращается на место. Её видимая высота —
+  // в --chrome-offset: под ней прилипает плашка "N Новых"
+  // (FeedList.tsx). Сама шапка fixed, место в потоке держит
   // распорка той же высоты.
   const headerRef = useRef<HTMLDivElement>(null);
   // 87 = 20 + логотип 55 + 12 (см. .header и .logo): распорка нужной высоты
@@ -32,7 +32,7 @@ export default function MobileChrome({
       isHidden = nextHidden;
       setHidden(nextHidden);
       const h = header.offsetHeight;
-      // Шапка уехала — вкладки встают под статус-бар, а не под него (у
+      // Шапка уехала — плашка встаёт под статус-бар, а не под него (у
       // открытого с экрана «Домой» Yoten страница идёт до самого верха).
       root.setProperty("--chrome-offset", desktop.matches && !header.offsetHeight ? "0px" : nextHidden ? "env(safe-area-inset-top, 0px)" : `${h}px`);
     };
