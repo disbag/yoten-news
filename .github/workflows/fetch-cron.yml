@@ -108,7 +108,7 @@ jobs:
 
       - name: Health report
         if: always() && steps.health.outputs.due == 'true' && steps.sent.outputs.cache-hit != 'true'
-        run: npm run health && date -u > .health-report-sent
+        run: npm run health -- --scheduled
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GH_TOKEN: ${{ github.token }}

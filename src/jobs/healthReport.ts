@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import { pool } from "../lib/db.js";
 import { SOURCES } from "../config/sources.js";
 import { geminiOverload } from "./geminiOverload.js";
-import { sourceHealth, reportChunks } from "./healthDiagnostics.js";
+import { deliverHealthReport, finishHealthReport } from "./healthDelivery.js";
+import { sourceHealth } from "./healthDiagnostics.js";
 import type { SourceDiagnostic } from "./sourceDiagnostics.js";
 
 // Ежедневный отчёт о состоянии ленты (DIS-81): работает ли сбор, отвечает ли
@@ -267,14 +268,9 @@ async function main() {
     if (!dry) console.log("\n(TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID не заданы — отчёт не отправлен)");
     return;
   }
-  for (const chunk of reportChunks(text)) {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text: chunk, parse_mode: "HTML", disable_web_page_preview: true }),
-    });
-    if (!res.ok) throw new Error(`Telegram ответил ${res.status}: ${await res.text()}`);
-  }
+  const scheduled = process.argv.includes("--scheduled");
+  const delivered = await deliverHealthReport(text, token, chat);
+  await finishHealthReport(delivered, scheduled);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
